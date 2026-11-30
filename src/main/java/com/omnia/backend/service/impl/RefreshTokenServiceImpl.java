@@ -136,6 +136,17 @@ public class RefreshTokenServiceImpl
             refreshToken.setRevoked(true);
             refreshTokenRepository.save(refreshToken);
         }
+        // Logout: the access token in use stops working now, not when it expires.
+        if (tokenVersions != null && refreshToken.getUser() != null)
+            tokenVersions.bump(refreshToken.getUser().getId());
+    }
+
+    private com.omnia.backend.security.service.TokenVersions tokenVersions;
+
+    /** Optional so plain unit tests keep their constructor. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setTokenVersions(com.omnia.backend.security.service.TokenVersions tokenVersions) {
+        this.tokenVersions = tokenVersions;
     }
 
     @Override
@@ -148,6 +159,8 @@ public class RefreshTokenServiceImpl
 
         refreshTokenRepository
                 .revokeAllActiveTokensByUserId(userId);
+        // Access tokens too: password change/reset, account deletion, admin block or role change.
+        if (tokenVersions != null) tokenVersions.bump(userId);
     }
 
     @Override

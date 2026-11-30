@@ -39,6 +39,9 @@ public final class CheckoutPaymentRules {
                 String reason = switch (method) {
                     case CASH_ON_DELIVERY -> company.cashOnDeliveryReason();
                     case PAYPAL -> company.paypalReason();
+                    // Card, Apple Pay and Google Pay go through POK to Omnia, which pays sellers out like
+                    // PayPal; every company accepts it. Whether POK is configured is PokGateway's job.
+                    case CARD -> null;
                     default -> "Kjo mënyrë pagese nuk ofrohet.";
                 };
                 if (reason != null) return reason;

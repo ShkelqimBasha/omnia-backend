@@ -60,6 +60,13 @@ public class PayPalRecoveryTransitions {
         List<Long> owners = jdbc.queryForList("SELECT user_id FROM paypal_checkouts WHERE id=? AND checkout_group_id=?",
                 Long.class, checkoutId, group);
         if (owners.size() != 1) throw new ConflictException("Checkout group mismatch; manual review required");
+        return lockGroupOf(owners.get(0), group);
+    }
+
+    /** Same as {@link #lockGroup}, for a checkout whose owner the caller already read (card checkouts). */
+    public List<GroupOrder> lockGroupOf(long owner, long group) {
+        em.flush();
+        List<Long> owners = List.of(owner);
         List<Long> ids = jdbc.queryForList("SELECT id FROM orders WHERE checkout_group_id=? ORDER BY id", Long.class, group);
         if (ids.isEmpty()) throw new ConflictException("Checkout orders missing; manual review required");
         List<Map<String, Object>> rows = jdbc.queryForList(
@@ -190,12 +197,33 @@ public class PayPalRecoveryTransitions {
             throw new ConflictException("Checkout already partly cancelled; manual review required");
 
         List<Long> orderIds = orders.stream().map(GroupOrder::id).toList();
+        Long owner = jdbc.queryForObject("SELECT user_id FROM paypal_checkouts WHERE id=?", Long.class, checkoutId);
+        List<String> restored = cancelOrdersRestoringStock(orders, owner, actor);
+        String capture = evidence == null ? null : evidence.captureId();
+        List<Object> paymentArgs = new ArrayList<>(Arrays.asList(paymentStatus, "REFUNDED".equals(paymentStatus) ? capture : null));
+        paymentArgs.addAll(orderIds);
+        jdbc.update("UPDATE payments SET status=?,transaction_id=COALESCE(transaction_id,?) WHERE order_id IN (" + marks(orderIds.size()) + ") AND method='PAYPAL'",
+                paymentArgs.toArray());
+        jdbc.update("UPDATE paypal_checkouts SET state=? WHERE id=?", toState, checkoutId);
+        long event = ledger.event(checkoutId, eventType, actor, fromState, toState, reason, evidence,
+                "orders=" + ids(orders) + "; stock=" + restored);
+        notifyCancelled(orders);
+        return event;
+    }
+
+    /**
+     * Cancels the locked orders of a checkout and puts their stock back exactly once (products locked in
+     * ID order), with status history. Payments, the provider's checkout row and notifications are the
+     * caller's. Shared by PayPal and card (POK) checkouts; returns what was restored, for the audit.
+     */
+    public List<String> cancelOrdersRestoringStock(List<GroupOrder> orders, long owner, Long actor) {
+        List<Long> orderIds = orders.stream().map(GroupOrder::id).toList();
         // Every users row the inserts below reference by foreign key (status history and audit actor,
         // notification recipients) gets a shared lock now, before any product lock. Otherwise the
         // implicit FK lock is requested while holding products, and PayPal checkout creation, which
         // holds its buyer's users row and then waits for products, closes a cycle (reproduced in
         // PayPalLockOrderConcurrencyTest).
-        lockUsers(referencedUsers(checkoutId, orderIds, actor));
+        lockUsers(referencedUsers(owner, orderIds, actor));
 
         // Aggregate per product and size, then lock products in ID order: one stock increment per
         // product (or per size of a sized product). Size rows are only written under their product's lock.
@@ -241,16 +269,7 @@ public class PayPalRecoveryTransitions {
             jdbc.update("INSERT INTO order_status_history(order_id,from_status,to_status,changed_by_user_id) VALUES(?,?,'CANCELLED',?)",
                     order.id(), order.status(), actor);
         }
-        String capture = evidence == null ? null : evidence.captureId();
-        List<Object> paymentArgs = new ArrayList<>(Arrays.asList(paymentStatus, "REFUNDED".equals(paymentStatus) ? capture : null));
-        paymentArgs.addAll(orderIds);
-        jdbc.update("UPDATE payments SET status=?,transaction_id=COALESCE(transaction_id,?) WHERE order_id IN (" + marks(orderIds.size()) + ") AND method='PAYPAL'",
-                paymentArgs.toArray());
-        jdbc.update("UPDATE paypal_checkouts SET state=? WHERE id=?", toState, checkoutId);
-        long event = ledger.event(checkoutId, eventType, actor, fromState, toState, reason, evidence,
-                "orders=" + ids(orders) + "; stock=" + restored);
-        notifyCancelled(orders);
-        return event;
+        return restored;
     }
 
     /**
@@ -275,8 +294,7 @@ public class PayPalRecoveryTransitions {
     }
 
     /** The checkout owner, the actor and every recipient NotificationWriter will write for these orders. */
-    private Set<Long> referencedUsers(String checkoutId, List<Long> orderIds, Long actor) {
-        Long owner = jdbc.queryForObject("SELECT user_id FROM paypal_checkouts WHERE id=?", Long.class, checkoutId);
+    private Set<Long> referencedUsers(Long owner, List<Long> orderIds, Long actor) {
         Set<Long> users = new TreeSet<>();
         users.add(owner);
         if (actor != null) users.add(actor);
@@ -297,7 +315,7 @@ public class PayPalRecoveryTransitions {
     }
 
     /** Inbox and push rows join this transaction (outbox); e-mails are AFTER_COMMIT listeners. */
-    private void notifyCancelled(List<GroupOrder> orders) {
+    void notifyCancelled(List<GroupOrder> orders) {
         for (GroupOrder row : orders) {
             Order order = em.find(Order.class, row.id());   // locked above, so it exists
             em.refresh(order);

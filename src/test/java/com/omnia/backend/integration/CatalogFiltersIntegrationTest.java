@@ -238,6 +238,16 @@ class CatalogFiltersIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void categoryIds_KeepsProductsInAnyOfTheChosenCategories() throws Exception {
+        expectNames(list().param("categoryIds", id(clothing) + "," + id(cars)),
+                "Bluzë Delta", "Xhaketë Epsilon", "Makinë Zeta");
+        expectNames(list().param("categoryIds", " " + id(cars) + " , " + id(cars) + ","),
+                "Makinë Zeta");
+        expectNames(list().param("categoryIds", id(clothing)).param("inStock", "true"),
+                "Bluzë Delta");
+    }
+
+    @Test
     void filters_PageWithCorrectTotals() throws Exception {
         list(list().param("inStock", "true").param("page", "1").param("size", "2"))
                 .andExpect(jsonPath("$.totalElements").value(5))
@@ -342,7 +352,9 @@ class CatalogFiltersIntegrationTest extends AbstractIntegrationTest {
             "minRating, abc, nga 1 deri në 5",
             "publishedWithinDays, 0, nga 1 deri në 365",
             "publishedWithinDays, 366, nga 1 deri në 365",
-            "publishedWithinDays, 7.5, nga 1 deri në 365"
+            "publishedWithinDays, 7.5, nga 1 deri në 365",
+            "categoryIds, abc, numra të ndarë me presje",
+            "categoryIds, '3,-1', numra të ndarë me presje"
     })
     void invalidValues_ReturnBadRequestWithAnAlbanianMessage(String name, String value, String message)
             throws Exception {

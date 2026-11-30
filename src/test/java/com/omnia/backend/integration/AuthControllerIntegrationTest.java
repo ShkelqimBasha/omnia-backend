@@ -597,6 +597,55 @@ class AuthControllerIntegrationTest
     }
 
     @Test
+    void logout_EndsTheAccessTokenImmediately() throws Exception {
+        User user = createVerifiedUser();
+        MvcResult login = mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(createLoginRequest(user))))
+                .andExpect(status().isOk())
+                .andReturn();
+        var tokens = objectMapper.readTree(login.getResponse().getContentAsString());
+        String access = tokens.get("accessToken").asText();
+
+        mockMvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + access))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(post("/api/auth/logout")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                createRefreshTokenRequest(tokens.get("refreshToken").asText()))))
+                .andExpect(status().isNoContent());
+
+        // Before: the access token kept working for up to 24 hours after logout.
+        mockMvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + access))
+                .andExpect(status().isUnauthorized());
+
+        // A new login works again.
+        MvcResult again = mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(createLoginRequest(user))))
+                .andExpect(status().isOk())
+                .andReturn();
+        String fresh = objectMapper.readTree(again.getResponse().getContentAsString()).get("accessToken").asText();
+        mockMvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + fresh))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void refreshKeepsWorkingAndOnlyRevocationEndsTokens() throws Exception {
+        User user = createVerifiedUser();
+        String refresh = loginAndGetRefreshToken(user);
+        MvcResult refreshed = mockMvc.perform(post("/api/auth/refresh")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(createRefreshTokenRequest(refresh))))
+                .andExpect(status().isOk())
+                .andReturn();
+        String access = objectMapper.readTree(refreshed.getResponse().getContentAsString()).get("accessToken").asText();
+        mockMvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + access))
+                .andExpect(status().isOk());
+    }
+
+    @Test
     void logout_WithAlreadyRevokedToken_ShouldBeIdempotent()
             throws Exception {
 

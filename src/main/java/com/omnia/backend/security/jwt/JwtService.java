@@ -19,8 +19,18 @@ public class JwtService {
 
     private static final int MINIMUM_SECRET_BYTES = 32;
 
+    /** Claim with the user's token version (see TokenVersions). Tokens without it count as version 0. */
+    static final String VERSION_CLAIM = "tv";
+
     private final SecretKey signingKey;
     private final long expirationMilliseconds;
+    private com.omnia.backend.security.service.TokenVersions versions;
+
+    /** Optional so plain unit tests can build the service without a database. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setTokenVersions(com.omnia.backend.security.service.TokenVersions versions) {
+        this.versions = versions;
+    }
 
     public JwtService(
             @Value("${app.jwt.secret}")
@@ -57,8 +67,11 @@ public class JwtService {
                 expirationMilliseconds
         );
 
+        Integer version = versions == null ? null : versions.current(email);
+
         return Jwts.builder()
                 .subject(email)
+                .claim(VERSION_CLAIM, version == null ? 0 : version)
                 .issuedAt(Date.from(issuedAt))
                 .expiration(Date.from(expiresAt))
                 .signWith(
@@ -92,13 +105,23 @@ public class JwtService {
             ) && claims.getExpiration() != null
                     && claims.getExpiration().after(
                     Date.from(Instant.now())
-            );
+            ) && currentVersion(claims, expectedEmail);
         } catch (
                 JwtException
                 | IllegalArgumentException exception
         ) {
             return false;
         }
+    }
+
+    /** The token was issued with the user's current token version (always true without a database). */
+    private boolean currentVersion(Claims claims, String email) {
+        if (versions == null) return true;
+        Integer current = versions.current(email);
+        if (current == null) return false;
+        Object raw = claims.get(VERSION_CLAIM);
+        int issued = raw instanceof Number n ? n.intValue() : 0;
+        return issued == current;
     }
 
     private Claims extractClaims(

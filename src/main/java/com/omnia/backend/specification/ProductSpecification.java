@@ -145,6 +145,9 @@ public final class ProductSpecification {
                 return cb.conjunction();
             }
             List<Predicate> predicates = new ArrayList<>();
+            if (!filters.categoryIds().isEmpty()) {
+                predicates.add(root.get("category").get("id").in(filters.categoryIds()));
+            }
             if (filters.inStock()) {
                 predicates.add(inStock(root, query, cb));
             }

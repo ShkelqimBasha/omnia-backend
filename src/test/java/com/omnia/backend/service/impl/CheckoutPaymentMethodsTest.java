@@ -148,7 +148,13 @@ class CheckoutPaymentMethodsTest {
     @Test
     void otherMethodsAreRefused() {
         assertThrows(IllegalArgumentException.class,
-                () -> checkoutService.checkout(request(20, 1), PaymentMethod.CARD));
+                () -> checkoutService.checkout(request(20, 1), PaymentMethod.GOOGLE_PAY));
+    }
+
+    @Test
+    void cardIsAcceptedForEveryCompany() {
+        // Card, Apple Pay and Google Pay go through POK (PokCheckoutService), whatever the company's COD/PayPal settings.
+        assertEquals(1, checkoutService.checkout(request(20, 1), PaymentMethod.CARD).getOrderCount());
     }
 
     @Test

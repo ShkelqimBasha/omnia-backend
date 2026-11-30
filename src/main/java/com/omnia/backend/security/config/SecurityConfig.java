@@ -99,6 +99,7 @@ public class SecurityConfig {
 
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.POST, "/api/paypal/webhook").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/pok/webhook").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/paypal/return").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/promotions/paypal/return").permitAll()
                         .requestMatchers(

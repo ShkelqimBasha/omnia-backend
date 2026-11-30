@@ -10,6 +10,8 @@ import java.util.List;
 public record PaymentOptionsResponse(
         Method cashOnDelivery,
         Method paypal,
+        /** Card, Apple Pay and Google Pay (POK); the web also checks GET /api/pok/config. */
+        Method card,
         boolean mixedRules,
         String message,
         List<Company> companies

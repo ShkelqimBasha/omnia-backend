@@ -129,7 +129,8 @@ public class CheckoutServiceImpl
             PaymentMethod paymentMethod
     ) {
         if (paymentMethod != PaymentMethod.CASH_ON_DELIVERY
-                && paymentMethod != PaymentMethod.PAYPAL)
+                && paymentMethod != PaymentMethod.PAYPAL
+                && paymentMethod != PaymentMethod.CARD)
             throw new IllegalArgumentException("Kjo mënyrë pagese nuk ofrohet.");
         User user = getCurrentUser();
         com.omnia.backend.enums.DeliveryMethod deliveryMethod = request.getDeliveryMethod() == null

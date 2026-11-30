@@ -84,6 +84,7 @@ public class PaymentSettingsService {
         return new PaymentOptionsResponse(
                 method(result, PaymentMethod.CASH_ON_DELIVERY),
                 method(result, PaymentMethod.PAYPAL),
+                method(result, PaymentMethod.CARD),
                 result.mixedRules(),
                 result.message(),
                 result.companies().stream().map(company -> {

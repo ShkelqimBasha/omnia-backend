@@ -47,6 +47,7 @@ class CourierFlowIntegrationTest extends AbstractIntegrationTest {
     @Autowired JdbcTemplate jdbc;
     @Autowired EntityManager em;
     @Autowired OrderService orders;
+    @Autowired com.omnia.backend.service.impl.NotificationWriter notifications;
 
     private CurrentUserService current;
     private OrganizationAccessService access;
@@ -87,6 +88,7 @@ class CourierFlowIntegrationTest extends AbstractIntegrationTest {
         current = mock(CurrentUserService.class);
         access = mock(OrganizationAccessService.class);
         service = new CourierService(jdbc, current, access, orders);
+        service.setNotifications(notifications);
         admin = user("admin", "SUPER_ADMIN");
         courierUser = user("korrier", "USER");
         buyer = user("bleres", "USER");
@@ -138,6 +140,47 @@ class CourierFlowIntegrationTest extends AbstractIntegrationTest {
         assertEquals(0, new BigDecimal("39.50").compareTo(delivered.cashCollected()));
         // The order history shows the courier's steps.
         assertEquals(3, jdbc.queryForObject("SELECT COUNT(*) FROM order_status_history WHERE order_id=?", Integer.class, order.getId()));
+    }
+
+    @Test
+    void courierIsNotifiedBuyerSeesThemAndCashIsHandedOver() {
+        jdbc.update("UPDATE users SET phone='+355691112233' WHERE id=?", courierUser.getId());
+        signedIn(admin);
+        var courier = service.addOmniaCourier(courierUser.getEmail());
+        service.assignAsAdmin(order.getId(), courier.id());
+        // One notice for the courier, pointing at the delivery; assigning the same courier again adds none.
+        service.assignAsAdmin(order.getId(), courier.id());
+        assertEquals(1, jdbc.queryForObject(
+                "SELECT COUNT(*) FROM notification_inbox WHERE recipient_id=? AND kind='COURIER_ASSIGNED' AND target_type='DELIVERY' AND target_id=?",
+                Integer.class, courierUser.getId(), order.getId()));
+
+        signedIn(buyer);
+        var assigned = service.forBuyer(order.getId());
+        assertEquals("ASSIGNED", assigned.status());
+        assertEquals(null, assigned.courierPhone(), "no phone before the parcel is on its way");
+
+        signedIn(courierUser);
+        service.update(order.getId(), new CourierService.StatusRequest("PICKED_UP", null, null));
+        signedIn(buyer);
+        assertEquals("+355691112233", service.forBuyer(order.getId()).courierPhone());
+        signedIn(courierUser);
+        service.update(order.getId(), new CourierService.StatusRequest("DELIVERED", null, new BigDecimal("39.50")));
+        assertEquals(0, new BigDecimal("39.50").compareTo(service.myCash().balance()));
+
+        signedIn(admin);
+        assertEquals(0, new BigDecimal("39.50").compareTo(service.omniaCouriers().get(0).balance()));
+        var after = service.handoverToOmnia(courier.id(), new CourierService.HandoverRequest(new BigDecimal("20.00"), "Arka"));
+        assertEquals(0, new BigDecimal("19.50").compareTo(after.balance()));
+        assertEquals(0, new BigDecimal("20.00").compareTo(after.handedOver()));
+        assertThrows(IllegalArgumentException.class, () -> service.handoverToOmnia(courier.id(),
+                new CourierService.HandoverRequest(new BigDecimal("30.00"), null)), "more than they hold");
+        assertThrows(IllegalArgumentException.class, () -> service.handoverToOmnia(courier.id(),
+                new CourierService.HandoverRequest(BigDecimal.ZERO, null)));
+
+        // Another buyer sees nothing about this order.
+        User stranger = user("tjeter", "USER");
+        signedIn(stranger);
+        assertEquals(null, service.forBuyer(order.getId()));
     }
 
     @Test

@@ -44,7 +44,27 @@ public class CourierController {
         return service.update(orderId, request);
     }
 
+    @GetMapping("/api/courier/cash")
+    public CourierService.CashView myCash() {
+        return service.myCash();
+    }
+
+    // ---- the buyer
+
+    /** 204 when the order has no courier (yet). */
+    @GetMapping("/api/orders/{orderId}/courier")
+    public ResponseEntity<CourierService.BuyerView> buyer(@PathVariable @Positive long orderId) {
+        CourierService.BuyerView view = service.forBuyer(orderId);
+        return view == null ? ResponseEntity.noContent().build() : ResponseEntity.ok(view);
+    }
+
     // ---- Omnia (SUPER_ADMIN, checked in the service)
+
+    @PostMapping("/api/admin/couriers/{id}/handovers")
+    public CourierService.CourierView omniaHandover(@PathVariable @Positive long id,
+                                                    @RequestBody CourierService.HandoverRequest body) {
+        return service.handoverToOmnia(id, body);
+    }
 
     @GetMapping("/api/admin/couriers")
     public List<CourierService.CourierView> omnia() {
@@ -89,6 +109,12 @@ public class CourierController {
     public ResponseEntity<Void> removeShop(@PathVariable @Positive long organizationId, @PathVariable @Positive long id) {
         service.removeShopCourier(organizationId, id);
         return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/api/organizations/{organizationId}/couriers/{id}/handovers")
+    public CourierService.CourierView shopHandover(@PathVariable @Positive long organizationId, @PathVariable @Positive long id,
+                                                   @RequestBody CourierService.HandoverRequest body) {
+        return service.handoverToShop(organizationId, id, body);
     }
 
     @GetMapping("/api/organizations/{organizationId}/deliveries")

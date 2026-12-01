@@ -52,8 +52,28 @@ public class CourierService {
 
     // ------------------------------------------------------------------ views
 
+    /**
+     * {@code collected}: cash taken on delivered orders; {@code handedOver}: what they gave back;
+     * {@code balance}: what they still hold.
+     */
     public record CourierView(long id, long userId, String name, String username, String email, String phone,
-                              Long organizationId, int openDeliveries) {
+                              Long organizationId, int openDeliveries, BigDecimal collected, BigDecimal handedOver,
+                              BigDecimal balance) {
+    }
+
+    public record CashView(BigDecimal collected, BigDecimal handedOver, BigDecimal balance) {
+    }
+
+    /** What a buyer sees about the courier of their order; the phone only while the parcel is on its way. */
+    public record BuyerView(long orderId, String courierName, String courierPhone, String status, LocalDateTime updatedAt) {
+    }
+
+    private com.omnia.backend.service.impl.NotificationWriter notifications;
+
+    /** Optional so plain tests keep their constructor. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setNotifications(com.omnia.backend.service.impl.NotificationWriter notifications) {
+        this.notifications = notifications;
     }
 
     public record Item(String name, int quantity, String variant) {
@@ -115,14 +135,19 @@ public class CourierService {
         return jdbc.query("""
                 SELECT c.id, c.user_id, u.first_name, u.last_name, u.username, u.email, u.phone, c.organization_id,
                        (SELECT COUNT(*) FROM order_deliveries d JOIN orders o ON o.id=d.order_id
-                         WHERE d.courier_id=c.id AND d.status<>'DELIVERED' AND o.status<>'CANCELLED') AS open_count
+                         WHERE d.courier_id=c.id AND d.status<>'DELIVERED' AND o.status<>'CANCELLED') AS open_count,
+                       (SELECT COALESCE(SUM(d.cash_collected),0) FROM order_deliveries d
+                         WHERE d.courier_id=c.id AND d.status='DELIVERED') AS collected,
+                       (SELECT COALESCE(SUM(h.amount),0) FROM courier_cash_handovers h WHERE h.courier_id=c.id) AS handed
                   FROM couriers c JOIN users u ON u.id=c.user_id
                  WHERE c.active=TRUE AND c.scope_id=?
                  ORDER BY u.first_name, u.username""",
                 (r, n) -> new CourierView(r.getLong("id"), r.getLong("user_id"),
                         fullName(r.getString("first_name"), r.getString("last_name"), r.getString("username")),
                         r.getString("username"), r.getString("email"), r.getString("phone"),
-                        (Long) r.getObject("organization_id", Long.class), r.getInt("open_count")),
+                        (Long) r.getObject("organization_id", Long.class), r.getInt("open_count"),
+                        r.getBigDecimal("collected"), r.getBigDecimal("handed"),
+                        r.getBigDecimal("collected").subtract(r.getBigDecimal("handed"))),
                 organizationId == null ? 0L : organizationId);
     }
 
@@ -199,12 +224,22 @@ public class CourierService {
         boolean omnia = courierShop == null;
         boolean sameShop = courierShop != null && shop != null && ((Number) courierShop).longValue() == shop;
         if (!(sameShop || (omnia && omniaAllowed))) throw new AccessDeniedException("Ky korrier nuk mund ta marrë këtë porosi.");
+        boolean changed = false;
         if (existing.isEmpty()) {
             jdbc.update("INSERT INTO order_deliveries(order_id, courier_id, assigned_by_user_id) VALUES(?,?,?)", orderId, courierId, by.getId());
+            changed = true;
         } else if (((Number) existing.get(0).get("courier_id")).longValue() != courierId) {
             // Handing over: a parcel already picked up keeps its progress with the new courier.
             jdbc.update("UPDATE order_deliveries SET courier_id=?, assigned_by_user_id=?, assigned_at=CURRENT_TIMESTAMP WHERE order_id=?",
                     courierId, by.getId(), orderId);
+            changed = true;
+        }
+        if (changed && notifications != null) {
+            long courierUser = jdbc.queryForObject("SELECT user_id FROM couriers WHERE id=?", Long.class, courierId);
+            String shopName = jdbc.queryForList("SELECT COALESCE(organization_name, '') FROM orders WHERE id=?", String.class, orderId)
+                    .stream().findFirst().orElse("");
+            notifications.courierAssigned(courierUser, courierId, orderId,
+                    "Porosia #" + orderId + (shopName.isBlank() ? "" : " · " + shopName));
         }
         return summaries("d.order_id=?", orderId).get(0);
     }
@@ -347,6 +382,86 @@ public class CourierService {
                     fullName((String) r.get("first_name"), (String) r.get("last_name"), (String) r.get("username"))));
         }
         return out;
+    }
+
+    // ------------------------------------------------------------------ cash
+
+    public record HandoverRequest(BigDecimal amount, String note) {
+    }
+
+    /** SUPER_ADMIN records cash an Omnia courier handed over. */
+    @Transactional
+    public CourierView handoverToOmnia(long courierId, HandoverRequest request) {
+        User admin = requirePlatformAdmin();
+        return handover(courierId, null, request, admin.getId());
+    }
+
+    /** A shop records cash its courier handed over. */
+    @Transactional
+    public CourierView handoverToShop(long organizationId, long courierId, HandoverRequest request) {
+        access.requireCanManageOrders(organizationId);
+        return handover(courierId, organizationId, request, current.requireCurrentUser().getId());
+    }
+
+    private CourierView handover(long courierId, Long organizationId, HandoverRequest request, long by) {
+        List<Long> found = jdbc.queryForList("SELECT id FROM couriers WHERE id=? AND scope_id=? FOR UPDATE",
+                Long.class, courierId, organizationId == null ? 0L : organizationId);
+        if (found.isEmpty()) throw new ResourceNotFoundException("Korrieri nuk u gjet.");
+        BigDecimal amount = request == null ? null : request.amount();
+        if (amount == null || amount.signum() <= 0 || amount.scale() > 2)
+            throw new IllegalArgumentException("Shkruaj shumën që dorëzoi korrieri.");
+        CashView cash = cash(courierId);
+        if (amount.compareTo(cash.balance()) > 0)
+            throw new IllegalArgumentException("Korrieri ka vetëm " + cash.balance().toPlainString() + " € me vete.");
+        String note = request.note() == null ? null : request.note().trim();
+        if (note != null && note.length() > 200) note = note.substring(0, 200);
+        jdbc.update("INSERT INTO courier_cash_handovers(courier_id, amount, note, received_by_user_id) VALUES(?,?,?,?)",
+                courierId, amount, note == null || note.isEmpty() ? null : note, by);
+        return couriers(organizationId).stream().filter(c -> c.id() == courierId).findFirst()
+                .orElseThrow(() -> new IllegalStateException("Courier not found after handover"));
+    }
+
+    private CashView cash(long courierId) {
+        BigDecimal collected = jdbc.queryForObject(
+                "SELECT COALESCE(SUM(cash_collected),0) FROM order_deliveries WHERE courier_id=? AND status='DELIVERED'",
+                BigDecimal.class, courierId);
+        BigDecimal handed = jdbc.queryForObject(
+                "SELECT COALESCE(SUM(amount),0) FROM courier_cash_handovers WHERE courier_id=?", BigDecimal.class, courierId);
+        return new CashView(collected, handed, collected.subtract(handed));
+    }
+
+    /** The courier's own cash, over every place they deliver for. */
+    @Transactional(readOnly = true)
+    public CashView myCash() {
+        User me = current.requireCurrentUser();
+        BigDecimal collected = BigDecimal.ZERO;
+        BigDecimal handed = BigDecimal.ZERO;
+        for (Long id : jdbc.queryForList("SELECT id FROM couriers WHERE user_id=?", Long.class, me.getId())) {
+            CashView one = cash(id);
+            collected = collected.add(one.collected());
+            handed = handed.add(one.handedOver());
+        }
+        return new CashView(collected, handed, collected.subtract(handed));
+    }
+
+    // ------------------------------------------------------------------ the buyer
+
+    /** The courier of the signed-in buyer's own order, or null when none is assigned. */
+    @Transactional(readOnly = true)
+    public BuyerView forBuyer(long orderId) {
+        User me = current.requireCurrentUser();
+        List<Map<String, Object>> rows = jdbc.queryForList("""
+                SELECT d.status, d.updated_at, u.first_name, u.last_name, u.username, u.phone
+                  FROM order_deliveries d JOIN orders o ON o.id=d.order_id
+                  JOIN couriers c ON c.id=d.courier_id JOIN users u ON u.id=c.user_id
+                 WHERE d.order_id=? AND o.user_id=? AND o.status<>'CANCELLED'""", orderId, me.getId());
+        if (rows.isEmpty()) return null;
+        Map<String, Object> r = rows.get(0);
+        String status = (String) r.get("status");
+        boolean onTheWay = CourierRules.carrying(status);
+        return new BuyerView(orderId,
+                fullName((String) r.get("first_name"), (String) r.get("last_name"), (String) r.get("username")),
+                onTheWay ? (String) r.get("phone") : null, status, time(r.get("updated_at")));
     }
 
     // ------------------------------------------------------------------ helpers

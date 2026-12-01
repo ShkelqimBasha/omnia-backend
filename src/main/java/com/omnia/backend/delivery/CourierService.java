@@ -228,7 +228,7 @@ public class CourierService {
                        d.cash_collected, d.updated_at
                   FROM order_deliveries d JOIN orders o ON o.id=d.order_id
                   JOIN couriers c ON c.id=d.courier_id JOIN users u ON u.id=c.user_id
-                 WHERE """ + where + " ORDER BY d.updated_at DESC",
+                 WHERE """ + " " + where + " ORDER BY d.updated_at DESC",
                 (r, n) -> new DeliverySummary(r.getLong("order_id"), r.getLong("courier_id"),
                         fullName(r.getString("first_name"), r.getString("last_name"), r.getString("username")),
                         r.getString("status"), r.getString("failure_reason"), r.getBigDecimal("cash_collected"),
@@ -323,7 +323,7 @@ public class CourierService {
                   JOIN couriers c ON c.id=d.courier_id JOIN users u ON u.id=c.user_id
                   LEFT JOIN payments p ON p.order_id=o.id
                   LEFT JOIN organizations org ON org.id=o.organization_id
-                 WHERE """ + where + " ORDER BY (d.status='DELIVERED'), d.assigned_at", args);
+                 WHERE """ + " " + where + " ORDER BY (d.status='DELIVERED'), d.assigned_at", args);
         if (rows.isEmpty()) return out;
         List<Object> ids = rows.stream().map(r -> r.get("order_id")).toList();
         String marks = String.join(",", java.util.Collections.nCopies(ids.size(), "?"));

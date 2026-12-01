@@ -316,6 +316,20 @@ public class EmailServiceImpl implements EmailService {
         sendSimpleEmail(decision.recipientEmail(), subject, body.toString());
     }
 
+    @Override
+    public void sendNewDeviceLoginEmail(String recipientEmail, String firstName, String device, String when) {
+        String name = firstName == null || firstName.isBlank() ? "" : " " + firstName.strip();
+        String body = "Përshëndetje" + name + ",\n\n"
+                + "Në llogarinë tënde Omnia u hy nga një pajisje e re.\n\n"
+                + "Pajisja: " + device + "\n"
+                + "Koha: " + when + " (ora e Tiranës)\n\n"
+                + "Nëse ishe ti, nuk ke pse të bësh asgjë.\n"
+                + "Nëse nuk ishe ti, ndrysho menjëherë fjalëkalimin dhe aktivizo verifikimin me dy hapa "
+                + "te Llogaria → Siguria.\n\n"
+                + "Ekipi Omnia";
+        sendSimpleEmail(recipientEmail, "Hyrje nga një pajisje e re", body);
+    }
+
     private void sendSimpleEmail(
             String recipientEmail,
             String subject,

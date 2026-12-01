@@ -26,6 +26,8 @@ public class NotificationInbox {
   // Chats: the buyer, the company's managers, or a platform admin (Omnia reads and writes any chat; SUPPORT chats have no company).
   +" OR (n.target_type='CHAT' AND EXISTS (SELECT 1 FROM chat_conversations c WHERE c.id=n.target_id AND c.organization_id<=>n.organization_id AND (c.buyer_id=? OR ?=1 OR "+MANAGER+")))"
   +" OR (n.target_type='CAMPAIGN' AND EXISTS (SELECT 1 FROM push_campaigns c WHERE c.id=n.target_id))"
+  // Deliveries: only while the recipient is still an active courier of that order.
+  +" OR (n.target_type='DELIVERY' AND EXISTS (SELECT 1 FROM order_deliveries d JOIN couriers c ON c.id=d.courier_id WHERE d.order_id=n.target_id AND c.user_id=n.recipient_id AND c.active=TRUE))"
   // Seller applications: the applicant's own, or any for a recipient who is a platform admin now.
   +" OR (n.target_type='APPLICATION' AND EXISTS (SELECT 1 FROM seller_applications sa WHERE sa.id=n.target_id AND (sa.user_id=n.recipient_id OR EXISTS (SELECT 1 FROM users ru JOIN roles rr ON rr.id=ru.role_id WHERE ru.id=n.recipient_id AND rr.name IN ('ADMIN','SUPER_ADMIN'))))))";
   /** Positional arguments for {@link #VISIBLE}, in placeholder order. */

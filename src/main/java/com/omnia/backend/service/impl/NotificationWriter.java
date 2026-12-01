@@ -138,4 +138,10 @@ public class NotificationWriter {
   }
  }
  public void company(Organization o){write("company:"+o.getId(),"COMPANY_CREATED","SYSTEM","COMPANY",o.getId(),null,o.getName(),null,null,null,null);}
+ /** A courier got an order to deliver (once per order and courier; reassigning to them again adds nothing). */
+ public void courierAssigned(long courierUserId,long courierId,long orderId,String label){
+  String key="courier:"+orderId+":"+courierId;
+  jdbc.update("INSERT INTO notification_inbox (recipient_id,event_key,kind,category,target_type,target_id,organization_id,label,status,created_at) VALUES (?,?,'COURIER_ASSIGNED','USER','DELIVERY',?,NULL,?,NULL,UTC_TIMESTAMP(6)) ON DUPLICATE KEY UPDATE id=id",courierUserId,key,orderId,label==null?"":label.substring(0,Math.min(200,label.length())));
+  jdbc.update("INSERT INTO push_outbox(notification_id,available_at) SELECT id,UTC_TIMESTAMP(6) FROM notification_inbox WHERE recipient_id=? AND event_key=? ON DUPLICATE KEY UPDATE notification_id=notification_id",courierUserId,key);
+ }
 }

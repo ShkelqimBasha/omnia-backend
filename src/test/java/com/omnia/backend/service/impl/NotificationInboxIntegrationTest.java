@@ -63,6 +63,15 @@ class NotificationInboxIntegrationTest extends AbstractIntegrationTest {
   Set<Long> ids=new HashSet<>();page.items().forEach(n->assertTrue(ids.add(n.id())));next.items().forEach(n->assertTrue(ids.add(n.id())));
   assertThrows(IllegalArgumentException.class,()->inbox.list("other",0));assertThrows(IllegalArgumentException.class,()->inbox.list("all",-1));assertThrows(IllegalArgumentException.class,()->inbox.readAll(0));
  }
+ @Test void serverAlertsReachOnlyCurrentPlatformAdmins(){
+  for(User u:List.of(admin,buyer))jdbc.update("INSERT INTO notification_inbox(recipient_id,event_key,kind,category,target_type,target_id,label,status,created_at) VALUES(?,'backup:fixture','BACKUP_FAILED','SYSTEM','SERVER',0,'Kopja rezervë e natës dështoi','FAILED',UTC_TIMESTAMP(6))",u.getId());
+  as(buyer);assertTrue(inbox.list("all",0).items().isEmpty());
+  as(admin);assertEquals(1,inbox.list("system",0).items().size());long id=find("SERVER");
+  var detail=inbox.open(id);assertEquals("Kopja rezervë e natës dështoi",detail.get("name"));assertEquals("FAILED",detail.get("status"));
+  // A demoted admin no longer sees server alerts.
+  jdbc.update("UPDATE users SET role_id=? WHERE id=?",role("USER").getId(),admin.getId());em.clear();admin=em.find(User.class,admin.getId());as(admin);
+  assertTrue(inbox.list("all",0).items().stream().noneMatch(n->n.targetType().equals("SERVER")));
+ }
  @Test void blockedActorIsRejectedBeforeReadingNotificationData(){writer.order(order);buyer.setStatus(UserStatus.BANNED);em.flush();as(buyer);assertThrows(AccessDeniedException.class,()->inbox.list("all",0));}
  @Test void lowStockThresholdIncludesZeroButNotHealthyInventory(){writer.low(product,"edit:4");product.setStock(0);writer.low(product,"edit:5");product.setStock(5);writer.low(product,"edit:6");as(manager);assertEquals(2,inbox.list("all",0).items().size());}
  @Test void carsAndPropertiesNeverGetLowStockNotices(){

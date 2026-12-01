@@ -225,7 +225,9 @@ public class AuthServiceImpl implements AuthService {
                         )
                 );
 
-        return UserMapper.toResponse(user);
+        UserResponse response = UserMapper.toResponse(user);
+        response.setCourier(couriers != null && couriers.isCourier(user.getId()));
+        return response;
     }
 
     @Override
@@ -269,5 +271,13 @@ public class AuthServiceImpl implements AuthService {
         refreshTokenService.revokeToken(
                 request.getRefreshToken()
         );
+    }
+
+    private com.omnia.backend.delivery.CourierService couriers;
+
+    /** Optional so plain unit tests keep their constructor. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setCourierService(@org.springframework.context.annotation.Lazy com.omnia.backend.delivery.CourierService couriers) {
+        this.couriers = couriers;
     }
 }

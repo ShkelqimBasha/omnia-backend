@@ -36,6 +36,9 @@ public class UserResponse {
 
     private Boolean hasAdminAccess;
 
+    /** Delivers for Omnia or a shop (couriers table): the web shows the courier panel. */
+    private Boolean courier;
+
     private Long avatarFileId;
 
     private String avatarUrl;

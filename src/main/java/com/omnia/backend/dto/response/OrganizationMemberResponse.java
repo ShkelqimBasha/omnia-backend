@@ -33,6 +33,9 @@ public class OrganizationMemberResponse {
 
     private String status;
 
+    /** True while the user has not accepted the company's invitation yet. */
+    private boolean invitePending;
+
     private LocalDateTime createdAt;
 
     private LocalDateTime updatedAt;

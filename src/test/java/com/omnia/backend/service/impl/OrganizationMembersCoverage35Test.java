@@ -39,10 +39,17 @@ class OrganizationMembersCoverage35Test {
     OrganizationMemberUpdateRequest update(OrganizationMemberRole role,OrganizationMemberStatus status) {
         return OrganizationMemberUpdateRequest.builder().membershipRole(role).status(status).build();
     }
-    @Test void addVerifiedActiveUserCreatesMembershipWithoutChangingPlatformRole() {
+    @Test void addVerifiedActiveUserCreatesAnInvitationWithoutChangingPlatformRole() {
         var r=service.addMember(10L,request());assertEquals(2L,r.getUserId());assertEquals(10L,r.getOrganizationId());
-        assertEquals("ADMIN",r.getMembershipRole());assertEquals("ACTIVE",r.getStatus());assertEquals("USER",user.getRole().getName());
+        // An invitation: no access (INACTIVE) until the user accepts, and the company sees a masked address.
+        assertEquals("ADMIN",r.getMembershipRole());assertEquals("INACTIVE",r.getStatus());assertTrue(r.isInvitePending());
+        assertFalse(r.getEmail().equals(user.getEmail()));assertEquals("USER",user.getRole().getName());
         verify(access).requireCanManageMembers(10L);
+    }
+    @Test void theCompanyCannotActivateAnOpenInvitationItself() {
+        member.setInvitedAt(java.time.LocalDateTime.now());member.setStatus(OrganizationMemberStatus.INACTIVE);
+        assertThrows(IllegalArgumentException.class,()->service.updateMember(10L,3L,update(OrganizationMemberRole.STAFF,OrganizationMemberStatus.ACTIVE)));
+        verify(members,never()).saveAndFlush(any());
     }
     @Test void duplicateMembershipDoesNotWrite() {
         when(members.existsByOrganizationIdAndUserId(10L,2L)).thenReturn(true);

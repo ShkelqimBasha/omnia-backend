@@ -39,7 +39,11 @@ public class OrganizationMemberMapper {
                 .username(
                         member.getUser().getUsername()
                 )
-                .email(member.getUser().getEmail())
+                // Until the user accepts, the company does not get the full address.
+                .email(member.getInvitedAt() == null
+                        ? member.getUser().getEmail()
+                        : maskEmail(member.getUser().getEmail()))
+                .invitePending(member.getInvitedAt() != null)
                 .globalRole(
                         member.getUser().getRole() == null
                                 ? null
@@ -78,5 +82,12 @@ public class OrganizationMemberMapper {
                 .username(user.getUsername())
                 .email(user.getEmail())
                 .build();
+    }
+
+    static String maskEmail(String email) {
+        if (email == null) return null;
+        int at = email.indexOf('@');
+        if (at <= 0) return "***";
+        return email.charAt(0) + "***" + email.substring(at);
     }
 }

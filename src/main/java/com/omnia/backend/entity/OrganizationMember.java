@@ -76,6 +76,10 @@ public class OrganizationMember {
     @JoinColumn(name = "created_by")
     private User createdBy;
 
+    /** Set while the user has not answered the invitation yet (the row is INACTIVE until then). */
+    @Column(name = "invited_at")
+    private LocalDateTime invitedAt;
+
     @Column(
             name = "created_at",
             insertable = false,

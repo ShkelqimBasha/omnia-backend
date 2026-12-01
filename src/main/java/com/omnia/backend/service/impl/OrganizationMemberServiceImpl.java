@@ -132,16 +132,30 @@ public class OrganizationMemberServiceImpl
                         .membershipRole(
                                 request.getMembershipRole()
                         )
+                        // An invitation: no access until the user accepts it themself.
                         .status(
-                                OrganizationMemberStatus.ACTIVE
+                                OrganizationMemberStatus.INACTIVE
                         )
+                        .invitedAt(java.time.LocalDateTime.now())
                         .createdBy(currentUser)
                         .build();
 
         OrganizationMember savedMember =
                 memberRepository.saveAndFlush(member);
 
+        if (notifications != null) {
+            notifications.memberInvite(targetUser.getId(), savedMember.getId(), organizationId, organization.getName());
+        }
+
         return memberMapper.toResponse(savedMember);
+    }
+
+    private NotificationWriter notifications;
+
+    /** Optional so plain unit tests keep their constructor. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setNotifications(NotificationWriter notifications) {
+        this.notifications = notifications;
     }
 
     @Override
@@ -278,6 +292,12 @@ public class OrganizationMemberServiceImpl
         if (OrganizationMemberStatus.ACTIVE.equals(
                 request.getStatus()
         )) {
+            // Only the invited user can turn an invitation into a membership.
+            if (member.getInvitedAt() != null) {
+                throw new IllegalArgumentException(
+                        "The user must accept the invitation first"
+                );
+            }
             validateEligibleUser(member.getUser());
         }
 

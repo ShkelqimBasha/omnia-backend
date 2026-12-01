@@ -34,4 +34,7 @@ public interface EmailService {
     void sendSellerApplicationDecisionEmail(
             com.omnia.backend.event.SellerApplicationDecidedEvent decision
     );
+
+    /** A sign-in from a device the account has not used before (admins and shop managers). */
+    void sendNewDeviceLoginEmail(String recipientEmail, String firstName, String device, String when);
 }

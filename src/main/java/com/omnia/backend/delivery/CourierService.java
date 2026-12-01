@@ -137,8 +137,8 @@ public class CourierService {
         int updated = jdbc.update("UPDATE couriers SET active=TRUE, added_by_user_id=? WHERE user_id=? AND scope_id=?",
                 addedBy, userId, organizationId == null ? 0L : organizationId);
         if (updated == 0) {
-            jdbc.update("INSERT INTO couriers(user_id, organization_id, added_by_user_id) VALUES(?,?,?)",
-                    userId, organizationId, addedBy);
+            jdbc.update("INSERT INTO couriers(user_id, organization_id, scope_id, added_by_user_id) VALUES(?,?,?,?)",
+                    userId, organizationId, organizationId == null ? 0L : organizationId, addedBy);
         }
         return couriers(organizationId).stream().filter(c -> c.userId() == userId).findFirst()
                 .orElseThrow(() -> new IllegalStateException("Courier not saved"));

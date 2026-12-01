@@ -3,8 +3,9 @@ CREATE TABLE couriers (
  id BIGINT AUTO_INCREMENT PRIMARY KEY,
  user_id BIGINT NOT NULL,
  organization_id BIGINT NULL,
- -- Stored as 0 for Omnia so the unique key also covers Omnia couriers (NULLs never collide).
- scope_id BIGINT GENERATED ALWAYS AS (COALESCE(organization_id, 0)) STORED,
+ -- organization_id, or 0 for Omnia, so the unique key also covers Omnia couriers (NULLs never
+ -- collide). Written by the application on insert.
+ scope_id BIGINT NOT NULL,
  active BOOLEAN NOT NULL DEFAULT TRUE,
  added_by_user_id BIGINT NULL,
  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,

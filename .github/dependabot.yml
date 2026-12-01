@@ -1,0 +1,32 @@
+# Dependabot: weekly pull requests for security fixes and updates. Nothing merges by itself;
+# each PR runs CI (unit and integration tests) and waits for review.
+version: 2
+updates:
+  - package-ecosystem: maven
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/Tirane
+    open-pull-requests-limit: 5
+    groups:
+      # One PR for routine minor/patch updates instead of one per library.
+      minor-and-patch:
+        update-types: [minor, patch]
+    ignore:
+      # A new Spring Boot major is planned work, not an automatic PR.
+      - dependency-name: "org.springframework.boot:*"
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 2
+
+  - package-ecosystem: docker
+    directory: "/"
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 2

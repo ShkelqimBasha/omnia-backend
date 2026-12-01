@@ -16,6 +16,11 @@ public interface RefreshTokenRepository
             String tokenHash
     );
 
+    /** A user's signed-in devices, newest first. */
+    java.util.List<RefreshToken> findByUser_IdAndRevokedFalseOrderByIdDesc(
+            Long userId
+    );
+
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("""
             update RefreshToken refreshToken
@@ -31,9 +36,11 @@ public interface RefreshTokenRepository
     @Query("""
             delete from RefreshToken refreshToken
             where refreshToken.expiresAt <= :now
-               or refreshToken.revoked = true
+               or (refreshToken.revoked = true
+                   and (refreshToken.rotatedAt is null or refreshToken.rotatedAt <= :rotatedBefore))
             """)
     int deleteExpiredOrRevokedTokens(
-            @Param("now") LocalDateTime now
+            @Param("now") LocalDateTime now,
+            @Param("rotatedBefore") LocalDateTime rotatedBefore
     );
 }

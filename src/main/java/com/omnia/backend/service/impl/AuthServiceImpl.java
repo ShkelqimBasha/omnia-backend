@@ -251,6 +251,9 @@ public class AuthServiceImpl implements AuthService {
             );
         }
 
+        // Rotation: this device's token is replaced; other devices keep theirs.
+        refreshTokenService.markRotated(currentRefreshToken);
+
         String newRefreshToken =
                 refreshTokenService.createRefreshToken(user);
 

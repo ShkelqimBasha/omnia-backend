@@ -48,6 +48,10 @@ public class RefreshToken {
     @Column(nullable = false)
     private Boolean revoked;
 
+    /** Set when a refresh replaced this token with a newer one. */
+    @Column(name = "rotated_at")
+    private LocalDateTime rotatedAt;
+
     @Column(
             name = "created_at",
             insertable = false,

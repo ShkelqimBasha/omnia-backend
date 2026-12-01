@@ -21,5 +21,11 @@ public interface RefreshTokenService {
             Long userId
     );
 
+    /**
+     * A refresh replaced this token: it stops working, except for a short grace period so that two
+     * requests renewing at the same moment both succeed.
+     */
+    void markRotated(RefreshToken token);
+
     int deleteExpiredOrRevokedTokens();
 }

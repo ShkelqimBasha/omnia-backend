@@ -133,8 +133,44 @@ class RefreshTokenServiceImplTest {
         );
         assertFalse(savedToken.getRevoked());
 
-        verify(refreshTokenRepository)
+        // Other devices stay signed in.
+        verify(refreshTokenRepository, never())
                 .revokeAllActiveTokensByUserId(1L);
+    }
+
+    @Test
+    void createRefreshToken_KeepsOtherDevicesAndDropsOnlyTheOldestOverTheLimit() {
+        java.util.List<RefreshToken> active = new java.util.ArrayList<>();
+        for (long i = 12; i >= 1; i--) {
+            active.add(RefreshToken.builder().id(i).user(user).tokenHash("h" + i)
+                    .expiresAt(FIXED_DATE_TIME.plusDays(10)).revoked(false).build());
+        }
+        when(refreshTokenRepository.findByUser_IdAndRevokedFalseOrderByIdDesc(1L)).thenReturn(active);
+
+        refreshTokenService.createRefreshToken(user);
+
+        // Twelve devices plus the new one: the nine newest stay, the three oldest are signed out.
+        assertEquals(9, active.stream().filter(t -> !t.getRevoked()).count());
+        assertTrue(active.get(11).getRevoked());
+        assertTrue(active.get(9).getRevoked());
+        assertFalse(active.get(8).getRevoked());
+    }
+
+    @Test
+    void rotatedToken_IsAcceptedOnlyDuringTheGracePeriod() {
+        refreshTokenService.markRotated(activeToken);
+        assertTrue(activeToken.getRevoked());
+        assertEquals(FIXED_DATE_TIME, activeToken.getRotatedAt());
+
+        when(refreshTokenRepository.findByTokenHash(hashToken(RAW_TOKEN)))
+                .thenReturn(Optional.of(activeToken));
+        // A second request with the same token at the same moment still gets through...
+        assertEquals(activeToken, refreshTokenService.verifyRefreshToken(RAW_TOKEN));
+
+        // ...but not once the grace period is over.
+        activeToken.setRotatedAt(FIXED_DATE_TIME.minusSeconds(61));
+        assertThrows(RefreshTokenRevokedException.class,
+                () -> refreshTokenService.verifyRefreshToken(RAW_TOKEN));
     }
 
     @Test
@@ -148,7 +184,7 @@ class RefreshTokenServiceImplTest {
 
         assertNotEquals(firstToken, secondToken);
 
-        verify(refreshTokenRepository, times(2))
+        verify(refreshTokenRepository, never())
                 .revokeAllActiveTokensByUserId(1L);
 
         verify(refreshTokenRepository, times(2))
@@ -384,7 +420,8 @@ class RefreshTokenServiceImplTest {
 
         when(refreshTokenRepository
                 .deleteExpiredOrRevokedTokens(
-                        FIXED_DATE_TIME
+                        FIXED_DATE_TIME,
+                        FIXED_DATE_TIME.minusSeconds(60)
                 ))
                 .thenReturn(3);
 
@@ -396,7 +433,8 @@ class RefreshTokenServiceImplTest {
 
         verify(refreshTokenRepository)
                 .deleteExpiredOrRevokedTokens(
-                        FIXED_DATE_TIME
+                        FIXED_DATE_TIME,
+                        FIXED_DATE_TIME.minusSeconds(60)
                 );
     }
 

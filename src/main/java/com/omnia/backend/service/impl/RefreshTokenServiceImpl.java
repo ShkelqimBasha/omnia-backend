@@ -48,10 +48,16 @@ public class RefreshTokenServiceImpl
             );
         }
 
-        refreshTokenRepository
-                .revokeAllActiveTokensByUserId(
-                        user.getId()
-                );
+        // Every device keeps its own refresh token: signing in on the phone no longer signs the
+        // computer out. Only the oldest are dropped once a user has more than MAX_SESSIONS.
+        java.util.List<RefreshToken> active =
+                refreshTokenRepository.findByUser_IdAndRevokedFalseOrderByIdDesc(user.getId());
+        if (active != null) {
+            for (int i = MAX_SESSIONS - 1; i < active.size(); i++) {
+                active.get(i).setRevoked(true);
+                refreshTokenRepository.save(active.get(i));
+            }
+        }
 
         String rawToken =
                 secureTokenService.generateToken();
@@ -98,7 +104,7 @@ public class RefreshTokenServiceImpl
 
         if (Boolean.TRUE.equals(
                 refreshToken.getRevoked()
-        )) {
+        ) && !justRotated(refreshToken)) {
             throw new RefreshTokenRevokedException(
                     "Refresh token has been revoked"
             );
@@ -141,6 +147,25 @@ public class RefreshTokenServiceImpl
             tokenVersions.bump(refreshToken.getUser().getId());
     }
 
+    /** Devices a user may stay signed in on at once. */
+    static final int MAX_SESSIONS = 10;
+
+    /** How long a token that was just replaced is still accepted (parallel renewals). */
+    static final java.time.Duration ROTATION_GRACE = java.time.Duration.ofSeconds(60);
+
+    private boolean justRotated(RefreshToken token) {
+        return token.getRotatedAt() != null
+                && token.getRotatedAt().plus(ROTATION_GRACE).isAfter(currentDateTime());
+    }
+
+    @Override
+    public void markRotated(RefreshToken token) {
+        if (token == null || Boolean.TRUE.equals(token.getRevoked())) return;
+        token.setRevoked(true);
+        token.setRotatedAt(currentDateTime());
+        refreshTokenRepository.save(token);
+    }
+
     private com.omnia.backend.security.service.TokenVersions tokenVersions;
 
     /** Optional so plain unit tests keep their constructor. */
@@ -167,7 +192,8 @@ public class RefreshTokenServiceImpl
     public int deleteExpiredOrRevokedTokens() {
         return refreshTokenRepository
                 .deleteExpiredOrRevokedTokens(
-                        currentDateTime()
+                        currentDateTime(),
+                        currentDateTime().minus(ROTATION_GRACE)
                 );
     }
 

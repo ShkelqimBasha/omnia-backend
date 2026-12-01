@@ -25,9 +25,9 @@
 	<properties>
 		<java.version>21</java.version>
 
-		<jjwt.version>0.12.6</jjwt.version>
+		<jjwt.version>0.13.0</jjwt.version>
 		<testcontainers.version>2.0.5</testcontainers.version>
-		<jacoco.version>0.8.15</jacoco.version>
+		<jacoco.version>0.8.16</jacoco.version>
 
 		<project.build.sourceEncoding>
 			UTF-8
@@ -58,7 +58,7 @@
 
 	<dependencies>
 
-		<dependency><groupId>com.google.firebase</groupId><artifactId>firebase-admin</artifactId><version>9.11.0</version><exclusions><exclusion><groupId>com.fasterxml.jackson.dataformat</groupId><artifactId>jackson-dataformat-xml</artifactId></exclusion></exclusions></dependency>
+		<dependency><groupId>com.google.firebase</groupId><artifactId>firebase-admin</artifactId><version>9.12.0</version><exclusions><exclusion><groupId>com.fasterxml.jackson.dataformat</groupId><artifactId>jackson-dataformat-xml</artifactId></exclusion></exclusions></dependency>
 
 		<!-- Spring Boot Web -->
 		<dependency>

@@ -28,6 +28,8 @@ public class NotificationInbox {
   +" OR (n.target_type='CAMPAIGN' AND EXISTS (SELECT 1 FROM push_campaigns c WHERE c.id=n.target_id))"
   // Deliveries: only while the recipient is still an active courier of that order.
   +" OR (n.target_type='DELIVERY' AND EXISTS (SELECT 1 FROM order_deliveries d JOIN couriers c ON c.id=d.courier_id WHERE d.order_id=n.target_id AND c.user_id=n.recipient_id AND c.active=TRUE))"
+  // Server alerts (e.g. a failed off-site backup): only while the recipient is still a platform admin.
+  +" OR (n.target_type='SERVER' AND n.category='SYSTEM' AND EXISTS (SELECT 1 FROM users su JOIN roles sr ON sr.id=su.role_id WHERE su.id=n.recipient_id AND su.deleted_at IS NULL AND sr.name IN ('ADMIN','SUPER_ADMIN')))"
   // Seller applications: the applicant's own, or any for a recipient who is a platform admin now.
   +" OR (n.target_type='APPLICATION' AND EXISTS (SELECT 1 FROM seller_applications sa WHERE sa.id=n.target_id AND (sa.user_id=n.recipient_id OR EXISTS (SELECT 1 FROM users ru JOIN roles rr ON rr.id=ru.role_id WHERE ru.id=n.recipient_id AND rr.name IN ('ADMIN','SUPER_ADMIN'))))))";
   /** Positional arguments for {@link #VISIBLE}, in placeholder order. */
@@ -64,6 +66,7 @@ public class NotificationInbox {
    case "CAMPAIGN" -> {var found=jdbc.queryForList("SELECT title,body,link_path FROM push_campaigns WHERE id=?",n.targetId());if(found.isEmpty())throw new ResourceNotFoundException("Campaign unavailable");var c=found.get(0);detail.put("name",c.get("title"));detail.put("body",c.get("body"));detail.put("link",c.get("link_path")==null?"":c.get("link_path"));}
    case "APPLICATION" -> {var found=jdbc.queryForList("SELECT store_name,seller_type,status,reject_reason,organization_id FROM seller_applications WHERE id=?",n.targetId());if(found.isEmpty())throw new ResourceNotFoundException("Application unavailable");var a=found.get(0);
     detail.put("name",a.get("store_name"));detail.put("sellerType",a.get("seller_type"));detail.put("status",a.get("status"));detail.put("reason",a.get("reject_reason")==null?"":a.get("reject_reason"));detail.put("organizationId",a.get("organization_id"));}
+   case "SERVER" -> {detail.put("name",n.label());detail.put("status",n.status()==null?"":n.status());}
    default -> throw new ResourceNotFoundException("Unsupported target");
   }
   jdbc.update("UPDATE notification_inbox SET read_at=COALESCE(read_at,UTC_TIMESTAMP(6)) WHERE id=? AND recipient_id=?",id,current.requireCurrentUser().getId());return detail;

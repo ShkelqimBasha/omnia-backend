@@ -22,8 +22,11 @@ import java.util.Set;
  *   <li>its PayPal checkout is not REFUNDED or REVIEW (partial refund), as a second guard;</li>
  *   <li>the order is DELIVERED: the seller has handed over the goods.</li>
  * </ul>
- * Cash on delivery is collected by the seller and is never owed. CARD and GOOGLE_PAY have no
- * capture flow in Omnia, so they are not treated as money Omnia holds.
+ * Cash on delivery is owed only when an Omnia courier delivered the order and collected the cash:
+ * then Omnia holds the money. The delivery fee of such an order stays with Omnia (it did the
+ * delivery), so the seller is owed the order total minus the fee. Cash collected by the shop's own
+ * courier, or by the seller, is never owed. CARD and GOOGLE_PAY have no capture flow in Omnia, so
+ * they are not treated as money Omnia holds.
  *
  * <p>The SQL in SellerPayoutService mirrors {@link #eligible}.
  */
@@ -40,12 +43,40 @@ public final class PayoutRules {
     public static boolean eligible(Long organizationId, Long payoutId, OrderStatus orderStatus,
                                    PaymentMethod method, PaymentStatus paymentStatus,
                                    String paypalCheckoutState) {
-        return organizationId != null
-                && payoutId == null
-                && orderStatus == OrderStatus.DELIVERED
-                && method == PaymentMethod.PAYPAL
-                && paymentStatus == PaymentStatus.SUCCESS
-                && (paypalCheckoutState == null || !REFUNDED_CHECKOUT_STATES.contains(paypalCheckoutState));
+        return eligible(organizationId, payoutId, orderStatus, method, paymentStatus, paypalCheckoutState, false);
+    }
+
+    /**
+     * @param omniaCourierCollectedCash the order's delivery is DELIVERED, by an Omnia courier
+     *                                  (couriers.organization_id IS NULL), with cash collected
+     */
+    public static boolean eligible(Long organizationId, Long payoutId, OrderStatus orderStatus,
+                                   PaymentMethod method, PaymentStatus paymentStatus,
+                                   String paypalCheckoutState, boolean omniaCourierCollectedCash) {
+        if (organizationId == null || payoutId != null || orderStatus != OrderStatus.DELIVERED) {
+            return false;
+        }
+        if (method == PaymentMethod.PAYPAL) {
+            return paymentStatus == PaymentStatus.SUCCESS
+                    && (paypalCheckoutState == null || !REFUNDED_CHECKOUT_STATES.contains(paypalCheckoutState));
+        }
+        if (method == PaymentMethod.CASH_ON_DELIVERY) {
+            return omniaCourierCollectedCash
+                    && (paymentStatus == PaymentStatus.PENDING || paymentStatus == PaymentStatus.SUCCESS);
+        }
+        return false;
+    }
+
+    /**
+     * What the seller is owed for one eligible order before commission: the whole total for PayPal,
+     * the total minus the delivery fee for cash collected by an Omnia courier. Never negative.
+     */
+    public static BigDecimal owedAmount(PaymentMethod method, BigDecimal total, BigDecimal shippingFee) {
+        BigDecimal t = (total == null ? BigDecimal.ZERO : total).setScale(2, RoundingMode.HALF_UP);
+        if (method != PaymentMethod.CASH_ON_DELIVERY || shippingFee == null) {
+            return t;
+        }
+        return t.subtract(shippingFee.setScale(2, RoundingMode.HALF_UP)).max(BigDecimal.ZERO.setScale(2));
     }
 
     /** The configured percent, checked to be within 0–50 and kept to two decimals. */

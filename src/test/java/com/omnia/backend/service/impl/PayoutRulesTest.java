@@ -33,6 +33,35 @@ class PayoutRulesTest {
     }
 
     @Test
+    void cashCollectedByAnOmniaCourierIsOwed() {
+        for (PaymentStatus status : new PaymentStatus[]{PaymentStatus.PENDING, PaymentStatus.SUCCESS}) {
+            assertTrue(PayoutRules.eligible(1L, null, OrderStatus.DELIVERED, PaymentMethod.CASH_ON_DELIVERY,
+                    status, null, true));
+        }
+        assertFalse(PayoutRules.eligible(1L, null, OrderStatus.DELIVERED, PaymentMethod.CASH_ON_DELIVERY,
+                PaymentStatus.REFUNDED, null, true));
+        assertFalse(PayoutRules.eligible(1L, null, OrderStatus.SHIPPED, PaymentMethod.CASH_ON_DELIVERY,
+                PaymentStatus.PENDING, null, true));
+        assertFalse(PayoutRules.eligible(1L, 9L, OrderStatus.DELIVERED, PaymentMethod.CASH_ON_DELIVERY,
+                PaymentStatus.SUCCESS, null, true));
+        // The shop's own courier (or the seller) collected it: the shop already has the money.
+        assertFalse(PayoutRules.eligible(1L, null, OrderStatus.DELIVERED, PaymentMethod.CASH_ON_DELIVERY,
+                PaymentStatus.SUCCESS, null, false));
+    }
+
+    @Test
+    void cashOrdersAreOwedWithoutTheDeliveryFee() {
+        assertEquals(new BigDecimal("47.00"), PayoutRules.owedAmount(PaymentMethod.CASH_ON_DELIVERY,
+                new BigDecimal("50.00"), new BigDecimal("3.00")));
+        assertEquals(new BigDecimal("50.00"), PayoutRules.owedAmount(PaymentMethod.PAYPAL,
+                new BigDecimal("50.00"), new BigDecimal("3.00")));
+        assertEquals(new BigDecimal("0.00"), PayoutRules.owedAmount(PaymentMethod.CASH_ON_DELIVERY,
+                new BigDecimal("2.00"), new BigDecimal("3.00")));
+        assertEquals(new BigDecimal("50.00"), PayoutRules.owedAmount(PaymentMethod.CASH_ON_DELIVERY,
+                new BigDecimal("50.00"), null));
+    }
+
+    @Test
     void cashOnDeliveryIsNeverOwed() {
         assertFalse(eligible(OrderStatus.DELIVERED, PaymentMethod.CASH_ON_DELIVERY, PaymentStatus.SUCCESS));
     }

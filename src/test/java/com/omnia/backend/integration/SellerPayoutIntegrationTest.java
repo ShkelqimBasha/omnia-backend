@@ -87,6 +87,7 @@ class SellerPayoutIntegrationTest extends AbstractIntegrationTest {
         }
         for (String email : List.of(admin, owner, otherOwner, buyer)) {
             long id = userId(email);
+            jdbc.update("DELETE FROM couriers WHERE user_id = ?", id);
             jdbc.update("DELETE FROM push_outbox WHERE notification_id IN (SELECT id FROM notification_inbox WHERE recipient_id = ?)", id);
             jdbc.update("DELETE FROM notification_inbox WHERE recipient_id = ?", id);
         }
@@ -133,6 +134,24 @@ class SellerPayoutIntegrationTest extends AbstractIntegrationTest {
         if ("DELIVERED".equals(status)) {
             jdbc.update("INSERT INTO order_status_history(order_id, from_status, to_status) VALUES(?, 'SHIPPED', 'DELIVERED')", id);
         }
+        return id;
+    }
+
+    /** A courier row for the user: for Omnia (org null) or for one shop. */
+    private long courier(String email, Long org) {
+        jdbc.update("INSERT INTO couriers(user_id, organization_id, scope_id) VALUES(?, ?, ?)",
+                userId(email), org, org == null ? 0L : org);
+        return jdbc.queryForObject("SELECT id FROM couriers WHERE user_id = ? AND scope_id = ?", Long.class,
+                userId(email), org == null ? 0L : org);
+    }
+
+    /** A cash order with a delivery fee inside its total, delivered by the courier who collected the cash. */
+    private long cashOrder(long org, String total, String fee, long courierId, String deliveryStatus, String cash) {
+        long id = order(org, "DELIVERED", "CASH_ON_DELIVERY", "SUCCESS", total);
+        jdbc.update("UPDATE orders SET shipping_fee = ? WHERE id = ?", new BigDecimal(fee), id);
+        jdbc.update("INSERT INTO order_deliveries(order_id, courier_id, status, cash_collected, delivered_at)"
+                        + " VALUES(?, ?, ?, ?, CURRENT_TIMESTAMP)", id, courierId, deliveryStatus,
+                cash == null ? null : new BigDecimal(cash));
         return id;
     }
 
@@ -197,6 +216,35 @@ class SellerPayoutIntegrationTest extends AbstractIntegrationTest {
         assertEquals("BUSINESS", row.get("sellerType").asText());
         assertFalse(row.get("oldestOrderAt").isNull());
         assertNull(balanceRow(storeB));
+    }
+
+    @Test
+    void cashCollectedByAnOmniaCourierIsOwedWithoutTheDeliveryFee() throws Exception {
+        long omniaCourier = courier(buyer, null);
+        long shopCourier = courier(owner, storeA);
+        long byOmnia = cashOrder(storeA, "50.00", "3.00", omniaCourier, "DELIVERED", "50.00");
+        long byShop = cashOrder(storeA, "30.00", "3.00", shopCourier, "DELIVERED", "30.00");
+        order(storeA, "DELIVERED", "CASH_ON_DELIVERY", "SUCCESS", "99.00");          // no courier: seller collected
+        long paypal = order(storeA, "DELIVERED", "PAYPAL", "SUCCESS", "10.00");
+
+        JsonNode eligible = body(as(admin, get("/api/admin/payouts/organizations/" + storeA + "/eligible"))
+                .andExpect(status().isOk()));
+        assertEquals(2, eligible.size());
+        assertEquals(byOmnia, eligible.get(0).get("orderId").asLong());
+        assertEquals("CASH_ON_DELIVERY", eligible.get(0).get("paymentMethod").asText());
+        assertMoney("47.00", eligible.get(0).get("totalAmount"));
+        assertEquals(paypal, eligible.get(1).get("orderId").asLong());
+        assertMoney("57.00", balanceRow(storeA).get("grossAmount"));
+
+        // The shop courier's order cannot be paid out; the Omnia courier's one can, once.
+        create(admin, "{\"organizationId\":" + storeA + ",\"orderIds\":[" + byShop + "]}")
+                .andExpect(status().isBadRequest());
+        JsonNode payout = body(create(admin, "{\"organizationId\":" + storeA + "}").andExpect(status().isCreated()));
+        assertMoney("57.00", payout.get("grossAmount"));
+        assertEquals(2, payout.get("orderCount").asInt());
+        assertFalse(payoutId(byOmnia) == null);
+        assertNull(payoutId(byShop));
+        assertNull(balanceRow(storeA));
     }
 
     @Test

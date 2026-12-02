@@ -40,8 +40,8 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Seller payouts: what Omnia owes each seller for PayPal orders it collected and the seller delivered,
- * and the record of each transfer. Eligibility is defined in {@link PayoutRules}; the SQL below mirrors it.
+ * Seller payouts: what Omnia owes each seller for delivered orders whose money Omnia holds (PayPal, or
+ * cash collected by an Omnia courier), and the record of each transfer. Eligibility is defined in {@link PayoutRules}; the SQL below mirrors it.
  * Written with JDBC on purpose: orders.payout_id is not mapped on the Order entity, so a JPA save of an
  * order can never overwrite it.
  */
@@ -52,12 +52,22 @@ public class SellerPayoutService {
     static final int SELLER_HISTORY_LIMIT = 50;
     private static final BigDecimal ZERO = BigDecimal.ZERO.setScale(2);
 
-    /** Eligible, not yet paid out orders. Mirrors PayoutRules.eligible. */
+    /**
+     * Eligible, not yet paid out orders. Mirrors PayoutRules.eligible: PayPal paid and not refunded, or
+     * cash collected by an Omnia courier (couriers.organization_id IS NULL).
+     */
     static final String ELIGIBLE = " FROM orders o JOIN payments p ON p.order_id = o.id"
+            + " LEFT JOIN order_deliveries d ON d.order_id = o.id LEFT JOIN couriers c ON c.id = d.courier_id"
             + " WHERE o.organization_id IS NOT NULL AND o.payout_id IS NULL AND o.status = 'DELIVERED'"
-            + " AND p.method = 'PAYPAL' AND p.status = 'SUCCESS'"
+            + " AND ((p.method = 'PAYPAL' AND p.status = 'SUCCESS'"
             + " AND NOT EXISTS (SELECT 1 FROM paypal_checkouts pc WHERE pc.checkout_group_id = o.checkout_group_id"
-            + " AND pc.state IN ('REFUNDED', 'REVIEW'))";
+            + " AND pc.state IN ('REFUNDED', 'REVIEW')))"
+            + " OR (p.method = 'CASH_ON_DELIVERY' AND p.status IN ('PENDING', 'SUCCESS') AND d.status = 'DELIVERED'"
+            + " AND c.organization_id IS NULL AND d.cash_collected > 0))";
+
+    /** Mirrors PayoutRules.owedAmount: cash orders are owed without the delivery fee, which Omnia keeps. */
+    static final String OWED = "(CASE WHEN p.method = 'CASH_ON_DELIVERY'"
+            + " THEN GREATEST(o.total_amount - o.shipping_fee, 0) ELSE o.total_amount END)";
 
     private final JdbcTemplate jdbc;
     private final CurrentUserService currentUserService;
@@ -97,7 +107,7 @@ public class SellerPayoutService {
         Map<Long, PayoutBalanceResponse> byOrganization = new LinkedHashMap<>();
         jdbc.query(
                 "SELECT o.organization_id, g.name, g.seller_type, COUNT(*) AS order_count,"
-                        + " SUM(o.total_amount) AS gross, MIN(o.created_at) AS oldest"
+                        + " SUM(" + OWED + ") AS gross, MIN(o.created_at) AS oldest"
                         + ELIGIBLE.replace(" FROM orders o", " FROM orders o JOIN organizations g ON g.id = o.organization_id")
                         + " GROUP BY o.organization_id, g.name, g.seller_type",
                 (ResultSet r) -> {
@@ -259,7 +269,7 @@ public class SellerPayoutService {
         organizationAccessService.requireCanManageOrders(organizationId);
         requireOrganization(organizationId);
         Map<String, Object> row = jdbc.queryForMap(
-                "SELECT COUNT(*) AS order_count, COALESCE(SUM(o.total_amount), 0) AS gross"
+                "SELECT COUNT(*) AS order_count, COALESCE(SUM(" + OWED + "), 0) AS gross"
                         + ELIGIBLE + " AND o.organization_id = ?", organizationId);
         PayoutRules.Amounts a = PayoutRules.amounts((BigDecimal) row.get("gross"), commissionPercent);
         Object[] open = adjustments.openTotals().get(organizationId);
@@ -301,7 +311,7 @@ public class SellerPayoutService {
 
     /** Eligible orders of the seller, oldest first; with lock = true the order and payment rows are locked. */
     private List<PayoutEligibleOrderResponse> eligible(long organizationId, List<Long> onlyIds, boolean lock) {
-        StringBuilder sql = new StringBuilder("SELECT o.id, o.created_at, o.total_amount, p.method, p.paid_at,"
+        StringBuilder sql = new StringBuilder("SELECT o.id, o.created_at, " + OWED + " AS total_amount, p.method, p.paid_at,"
                 + " (SELECT cg.checkout_reference FROM checkout_groups cg WHERE cg.id = o.checkout_group_id) AS reference,"
                 + " (SELECT MAX(h.changed_at) FROM order_status_history h WHERE h.order_id = o.id"
                 + " AND h.to_status = 'DELIVERED') AS delivered_at")
@@ -363,7 +373,8 @@ public class SellerPayoutService {
         for (Long id : ids) {
             if (!ok.contains(id)) {
                 throw new IllegalArgumentException("Porosia #" + id
-                        + " nuk mund të paguhet: duhet të jetë paguar me PayPal, e dorëzuar dhe pa rimbursim.");
+                        + " nuk mund të paguhet: duhet të jetë e dorëzuar dhe e paguar me PayPal pa rimbursim,"
+                        + " ose me para në dorë të mbledhura nga korrieri i Omnia-s.");
             }
         }
         return eligible;

@@ -145,6 +145,11 @@ public class ProductServiceImpl
         if (sizes.isEmpty()) {
             requireStock(request);
         }
+        java.util.List<String> missing = new java.util.ArrayList<>(
+                com.omnia.backend.catalog.ProductRequirements.always(
+                        kind, request.getDescription(), listing.attributes()));
+        missing.addAll(com.omnia.backend.catalog.ProductRequirements.onCreate(kind, request.getStock(), sizes));
+        com.omnia.backend.catalog.ProductRequirements.require(missing);
 
         Product product =
                 Product.builder()
@@ -429,6 +434,9 @@ public class ProductServiceImpl
         com.omnia.backend.catalog.ListingRules.NormalizedListing listing =
                 com.omnia.backend.catalog.ListingRules.normalize(
                         targetKind, rawAttributes, request.getBrand());
+        com.omnia.backend.catalog.ProductRequirements.require(
+                com.omnia.backend.catalog.ProductRequirements.always(
+                        targetKind, request.getDescription(), listing.attributes()));
 
         product.setName(request.getName());
         product.setDescription(

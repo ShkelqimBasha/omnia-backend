@@ -86,7 +86,8 @@ class MainCategoriesIntegrationTest extends AbstractIntegrationTest {
         assertEquals(fashion, after.get("Veshje"), "Modë keeps its id as Veshje");
         assertEquals(before.get("Bukuri dhe Kujdes"), after.get("Kujdes për Lëkurën"));
         assertEquals(before.get("Elektronike"), after.get("Elektronike"));
-        assertEquals(before.size() + 3, after.size(), "nothing deleted, three added");
+        // Three from V40 and "Aksesorë" from V64.
+        assertEquals(before.size() + 4, after.size(), "nothing deleted, four added");
 
         assertEquals("Zbulo veshje për përditshmërinë, punën dhe rastet e veçanta.", description(db, "Veshje"));
         assertEquals("Gjej modelin që i përshtatet stilit dhe përditshmërisë tënde.", description(db, "Atlete & Këpucë"));
@@ -97,7 +98,8 @@ class MainCategoriesIntegrationTest extends AbstractIntegrationTest {
 
         List<String> active = db.queryForList(
                 "SELECT name FROM categories WHERE status = 'ACTIVE' ORDER BY sort_order", String.class);
-        assertEquals(List.of("Veshje", "Atlete & Këpucë", "Kujdes për Lëkurën", "Makina", "Prona", "Elektronike"), active);
+        assertEquals(List.of("Veshje", "Atlete & Këpucë", "Aksesorë", "Kujdes për Lëkurën", "Makina", "Prona", "Elektronike"), active);
+        assertEquals("ACCESSORIES", db.queryForObject("SELECT kind FROM categories WHERE name = 'Aksesorë'", String.class));
         assertEquals(5, db.queryForObject(
                 "SELECT COUNT(*) FROM categories WHERE status = 'INACTIVE'", Integer.class));
         assertEquals("CAR", db.queryForObject("SELECT kind FROM categories WHERE name = 'Makina'", String.class));

@@ -285,6 +285,26 @@ public final class CategoryFieldCatalog {
             new Option("IN_PROGRESS", "Në proces"),
             new Option("UNKNOWN", "E padeklaruar"));
 
+    private static final List<Option> ACCESSORY_TYPES = List.of(
+            new Option("WATCH", "Orë"),
+            new Option("JEWELLERY", "Bizhuteri"),
+            new Option("BAG", "Çantë"),
+            new Option("WALLET", "Portofol"),
+            new Option("SUNGLASSES", "Syze dielli"),
+            new Option("BELT", "Rrip"),
+            new Option("HAT", "Kapele"),
+            new Option("SCARF", "Shall"),
+            new Option("OTHER", "Tjetër"));
+
+    private static final List<Option> ACCESSORY_MATERIALS = List.of(
+            new Option("GOLD", "Ar"),
+            new Option("SILVER", "Argjend"),
+            new Option("STEEL", "Çelik"),
+            new Option("LEATHER", "Lëkurë"),
+            new Option("TEXTILE", "Tekstil"),
+            new Option("PLASTIC", "Plastikë"),
+            new Option("OTHER", "Tjetër"));
+
     private static final List<Option> PUBLISHERS = List.of(
             new Option("OWNER", "Pronar"),
             new Option("AGENCY", "Agjenci imobiliare"));
@@ -339,6 +359,14 @@ public final class CategoryFieldCatalog {
                 select("shoeHeight", "Lartësia", false, SHOE_HEIGHTS),
                 select("season", "Sezoni", false, SHOE_SEASONS),
                 select("condition", "Gjendja", false, CONDITION)));
+        FIELDS.put(CategoryKind.ACCESSORIES, List.of(
+                select("accessoryType", "Lloji", false, ACCESSORY_TYPES),
+                select("gender", "Për", false, GENDERS),
+                text(CategoryField.BRAND, "Marka", false),
+                select("accessoryMaterial", "Materiali", false, ACCESSORY_MATERIALS),
+                text("color", "Ngjyra", false),
+                select("condition", "Gjendja", false, CONDITION),
+                number("warrantyMonths", "Garancia", false, "muaj", "0", "120")));
         FIELDS.put(CategoryKind.SKINCARE, List.of(
                 text(CategoryField.BRAND, "Marka", false),
                 select("productType", "Lloji i produktit", false, SKINCARE_TYPES),

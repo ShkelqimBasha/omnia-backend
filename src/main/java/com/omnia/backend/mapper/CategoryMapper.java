@@ -25,7 +25,7 @@ public class CategoryMapper {
                 .status(category.getStatus().name())
                 .kind(kind(category).name())
                 .sortOrder(category.getSortOrder())
-                .fields(com.omnia.backend.catalog.CategoryFieldCatalog.fieldsFor(kind(category)))
+                .fields(com.omnia.backend.catalog.ProductRequirements.fieldsFor(kind(category)))
                 .cartEnabled(kind(category).usesCart())
                 .contactEnabled(kind(category).allowsContact())
                 .visitRequestEnabled(kind(category).allowsVisitRequest())

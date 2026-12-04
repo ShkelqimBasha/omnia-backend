@@ -12,11 +12,14 @@ public enum CategoryKind {
     CAR,
     PROPERTY,
     /** Phones, laptops, TVs…: like GENERAL (cart) but with device fields. */
-    ELECTRONICS;
+    ELECTRONICS,
+    /** Watches, jewellery, bags, sunglasses…: cart, one stock, no sizes. */
+    ACCESSORIES;
 
     /** Cart and online payment, as today. */
     public boolean usesCart() {
-        return this == GENERAL || this == CLOTHING || this == SHOES || this == SKINCARE || this == ELECTRONICS;
+        return this == GENERAL || this == CLOTHING || this == SHOES || this == SKINCARE || this == ELECTRONICS
+                || this == ACCESSORIES;
     }
 
     /** "Kontakto shitësin" / "Kontakto". */

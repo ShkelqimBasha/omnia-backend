@@ -101,10 +101,11 @@ public final class ProductCsvRules {
                 case SHOES -> "Atlete vrapimi";
                 case CLOTHING -> "Bluzë pambuku";
                 case SKINCARE -> "Krem hidratues 50 ml";
+                case ACCESSORIES -> "Orë dore me rrip lëkure";
                 case ELECTRONICS -> "Telefon 128 GB";
                 default -> "Produkti im";
             };
-            case DESCRIPTION -> "Përshkrim i shkurtër";
+            case DESCRIPTION -> "Përshkrim i shkurtër i produktit";
             case PRICE -> kind == CategoryKind.CAR ? "15000" : kind == CategoryKind.PROPERTY ? "650" : "19.99";
             case DISCOUNT -> "";
             case STOCK -> ProductSizes.supportsSizes(kind) ? "" : kind.usesCart() ? "10" : "1";

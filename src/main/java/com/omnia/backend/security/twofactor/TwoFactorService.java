@@ -61,6 +61,13 @@ public class TwoFactorService {
     private final CurrentUserService currentUser;
     private final Clock clock;
     private com.omnia.backend.security.throttle.RateLimiter limiter;
+    private TrustedDevices trustedDevices;
+
+    /** Optional so plain unit tests keep their constructor. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setTrustedDevices(TrustedDevices trustedDevices) {
+        this.trustedDevices = trustedDevices;
+    }
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setLimiter(com.omnia.backend.security.throttle.RateLimiter limiter) {
@@ -93,9 +100,13 @@ public class TwoFactorService {
         return count != null && count > 0;
     }
 
-    /** The answer to a successful first step: a challenge when 2FA is on, otherwise null. */
+    /**
+     * The answer to a successful first step: a challenge when 2FA is on, otherwise null. A device
+     * the user trusted within the last 7 days (it sends its token in a header) is not challenged.
+     */
     public AuthResponse challengeIfEnabled(User user) {
         if (user == null || user.getId() == null || !isEnabled(user.getId())) return null;
+        if (trustedDevices != null && trustedDevices.trusted(user.getId(), trustedDeviceHeader())) return null;
         purgeExpiredChallenges();
         String token = randomToken();
         challenges.put(token, new Challenge(user.getId(),
@@ -110,6 +121,12 @@ public class TwoFactorService {
     /** Second step: a 6-digit app code or a recovery code turns the challenge into tokens. */
     @Transactional
     public AuthResponse verify(String challengeToken, String code) {
+        return verify(challengeToken, code, false);
+    }
+
+    /** As above; with rememberDevice the answer also carries a token that skips this step for 7 days. */
+    @Transactional
+    public AuthResponse verify(String challengeToken, String code, boolean rememberDevice) {
         Challenge challenge = challengeToken == null ? null : challenges.get(challengeToken);
         if (challenge == null || challenge.expiresAtMillis() < clock.millis()) {
             if (challengeToken != null) challenges.remove(challengeToken);
@@ -136,6 +153,8 @@ public class TwoFactorService {
         return AuthResponse.builder()
                 .accessToken(jwt.generateToken(user.getEmail()))
                 .refreshToken(refresh.createRefreshToken(user))
+                .trustedDeviceToken(rememberDevice && trustedDevices != null
+                        ? trustedDevices.remember(user.getId()) : null)
                 .message("Login successful")
                 .build();
     }
@@ -191,6 +210,7 @@ public class TwoFactorService {
         if (!checkCode(me.getId(), code)) throw new IllegalArgumentException("The code is wrong.");
         jdbc.update("DELETE FROM user_two_factor_recovery WHERE user_id = ?", me.getId());
         jdbc.update("DELETE FROM user_two_factor WHERE user_id = ?", me.getId());
+        if (trustedDevices != null) trustedDevices.forgetAll(me.getId());
     }
 
     /** New recovery codes (the old ones stop working); needs a current app code. */
@@ -242,6 +262,12 @@ public class TwoFactorService {
                     + "VALUES (?, ?, NULL, ?)", userId, sha256(raw.toString()), now);
         }
         return codes;
+    }
+
+    private static String trustedDeviceHeader() {
+        return org.springframework.web.context.request.RequestContextHolder.getRequestAttributes()
+                instanceof org.springframework.web.context.request.ServletRequestAttributes attributes
+                ? attributes.getRequest().getHeader(TrustedDevices.HEADER) : null;
     }
 
     static String normalizeRecovery(String code) {

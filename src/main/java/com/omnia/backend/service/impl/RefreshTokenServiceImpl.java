@@ -186,6 +186,16 @@ public class RefreshTokenServiceImpl
                 .revokeAllActiveTokensByUserId(userId);
         // Access tokens too: password change/reset, account deletion, admin block or role change.
         if (tokenVersions != null) tokenVersions.bump(userId);
+        // And the devices that skip the two-step code: they must enter it again.
+        if (trustedDevices != null) trustedDevices.forgetAll(userId);
+    }
+
+    private com.omnia.backend.security.twofactor.TrustedDevices trustedDevices;
+
+    /** Optional so plain unit tests keep their constructor. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setTrustedDevices(com.omnia.backend.security.twofactor.TrustedDevices trustedDevices) {
+        this.trustedDevices = trustedDevices;
     }
 
     @Override

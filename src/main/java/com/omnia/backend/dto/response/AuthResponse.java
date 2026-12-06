@@ -21,4 +21,10 @@ public class AuthResponse {
     /** Short-lived token for POST /api/auth/2fa/verify; only with twoFactorRequired. */
     private String challengeToken;
 
+    /**
+     * Only after POST /api/auth/2fa/verify with rememberDevice: the client keeps it and sends it as
+     * X-Omnia-Trusted-Device on later sign-ins, which then skip the code for 7 days.
+     */
+    private String trustedDeviceToken;
+
 }

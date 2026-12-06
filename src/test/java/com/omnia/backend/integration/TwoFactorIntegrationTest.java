@@ -32,6 +32,12 @@ class TwoFactorIntegrationTest extends AbstractIntegrationTest {
     @Autowired
     private PasswordEncoder passwordEncoder;
 
+    @Autowired
+    private org.springframework.jdbc.core.JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private com.omnia.backend.service.interfaces.RefreshTokenService refreshTokenService;
+
     @Test
     void setupEnableThenSignInNeedsTheSecondStep() throws Exception {
         User user = createUser();
@@ -112,6 +118,57 @@ class TwoFactorIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void aTrustedDeviceSkipsTheCodeUntilTrustIsWithdrawn() throws Exception {
+        User user = createUser();
+        String token = login(user.getEmail()).path("accessToken").asText();
+        String secret = json(mockMvc.perform(post("/api/auth/2fa/setup")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString()).path("secret").asText();
+        JsonNode enabled = json(mockMvc.perform(post("/api/auth/2fa/enable")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("code",
+                                Totp.code(secret, Totp.stepAt(System.currentTimeMillis() / 1000))))))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString());
+
+        // Without rememberDevice the answer carries no device token.
+        JsonNode plain = verify(login(user.getEmail()).path("challengeToken").asText(),
+                enabled.path("recoveryCodes").get(0).asText(), false);
+        assertThat(plain.path("accessToken").asText()).isNotEmpty();
+        assertThat(plain.path("trustedDeviceToken").asText("")).isEmpty();
+
+        JsonNode trusted = verify(login(user.getEmail()).path("challengeToken").asText(),
+                enabled.path("recoveryCodes").get(1).asText(), true);
+        String deviceToken = trusted.path("trustedDeviceToken").asText();
+        assertThat(deviceToken).hasSizeGreaterThan(30);
+
+        // This device: the password alone gives tokens. Any other device is still asked.
+        assertThat(login(user.getEmail(), deviceToken).path("accessToken").asText()).isNotEmpty();
+        assertThat(login(user.getEmail()).path("twoFactorRequired").asBoolean()).isTrue();
+        assertThat(login(user.getEmail(), "not-the-token").path("twoFactorRequired").asBoolean()).isTrue();
+
+        // Another account cannot use it.
+        User other = createUser();
+        jdbcTemplate.update("INSERT INTO user_two_factor (user_id, secret, enabled_at, last_used_step, created_at) "
+                + "VALUES (?, ?, NOW(6), 0, NOW(6))", other.getId(), Totp.newSecret());
+        assertThat(login(other.getEmail(), deviceToken).path("twoFactorRequired").asBoolean()).isTrue();
+
+        // After a week it is asked again.
+        jdbcTemplate.update("UPDATE user_two_factor_trusted_device SET expires_at = ? WHERE user_id = ?",
+                java.time.LocalDateTime.now(java.time.Clock.systemUTC()).minusMinutes(1), user.getId());
+        assertThat(login(user.getEmail(), deviceToken).path("twoFactorRequired").asBoolean()).isTrue();
+
+        // Ending all sessions (password change, reset, admin block) withdraws the trust.
+        String again = verify(login(user.getEmail()).path("challengeToken").asText(),
+                enabled.path("recoveryCodes").get(2).asText(), true).path("trustedDeviceToken").asText();
+        assertThat(login(user.getEmail(), again).path("accessToken").asText()).isNotEmpty();
+        refreshTokenService.revokeAllUserTokens(user.getId());
+        assertThat(login(user.getEmail(), again).path("twoFactorRequired").asBoolean()).isTrue();
+    }
+
+    @Test
     void statusNeedsASignedInUser() throws Exception {
         mockMvc.perform(get("/api/auth/2fa/status")).andExpect(status().isUnauthorized());
         mockMvc.perform(post("/api/auth/2fa/setup")).andExpect(status().isUnauthorized());
@@ -122,6 +179,25 @@ class TwoFactorIntegrationTest extends AbstractIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(
                                 Map.of("usernameOrEmail", email, "password", PASSWORD))))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString());
+    }
+
+    private JsonNode login(String email, String trustedDevice) throws Exception {
+        return json(mockMvc.perform(post("/api/auth/login")
+                        .header("X-Omnia-Trusted-Device", trustedDevice)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                Map.of("usernameOrEmail", email, "password", PASSWORD))))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString());
+    }
+
+    private JsonNode verify(String challengeToken, String code, boolean rememberDevice) throws Exception {
+        return json(mockMvc.perform(post("/api/auth/2fa/verify")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "challengeToken", challengeToken, "code", code, "rememberDevice", rememberDevice))))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString());
     }

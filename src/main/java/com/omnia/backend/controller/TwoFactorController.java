@@ -24,7 +24,8 @@ import java.util.Map;
 public class TwoFactorController {
 
     public record VerifyRequest(@NotBlank @Size(max = 200) String challengeToken,
-                                @NotBlank @Size(max = 20) String code) {
+                                @NotBlank @Size(max = 20) String code,
+                                Boolean rememberDevice) {
     }
 
     public record CodeRequest(@NotBlank @Size(max = 20) String code) {
@@ -38,7 +39,8 @@ public class TwoFactorController {
 
     @PostMapping("/verify")
     public ResponseEntity<AuthResponse> verify(@Valid @RequestBody VerifyRequest request) {
-        return ResponseEntity.ok(twoFactor.verify(request.challengeToken(), request.code()));
+        return ResponseEntity.ok(twoFactor.verify(request.challengeToken(), request.code(),
+                Boolean.TRUE.equals(request.rememberDevice())));
     }
 
     @GetMapping("/status")

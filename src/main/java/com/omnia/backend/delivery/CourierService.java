@@ -29,7 +29,9 @@ import java.util.Map;
  *   <li>SUPER_ADMIN assigns any order to an Omnia courier or to a courier of the order's shop; a shop
  *       assigns its own orders to its own couriers. Only confirmed, undelivered orders.</li>
  *   <li>The courier marks PICKED_UP (order becomes SHIPPED), ON_THE_WAY, DELIVERED (order DELIVERED;
- *       cash on delivery becomes paid, with the amount they collected) or FAILED (with a reason).</li>
+ *       cash on delivery becomes paid, with the amount they collected) or FAILED (with a reason).
+ *       After FAILED they try again or mark RETURNED (parcel back at the shop: the order is cancelled
+ *       and its stock returns).</li>
  * </ul>
  * Order status changes go through OrderService, so history, notifications, stock and payment guards
  * stay exactly as for a shop changing the status by hand.
@@ -286,7 +288,7 @@ public class CourierService {
     public List<DeliveryView> myDeliveries() {
         User me = current.requireCurrentUser();
         return deliveries("c.user_id=? AND c.active=TRUE AND o.status<>'CANCELLED' AND "
-                + "(d.status<>'DELIVERED' OR d.delivered_at>=DATE_SUB(CURRENT_TIMESTAMP, INTERVAL 7 DAY))", me.getId());
+                + "(d.status NOT IN ('DELIVERED','RETURNED') OR COALESCE(d.delivered_at, d.updated_at)>=DATE_SUB(CURRENT_TIMESTAMP, INTERVAL 7 DAY))", me.getId());
     }
 
     public record StatusRequest(String status, String reason, BigDecimal cashCollected) {
@@ -324,6 +326,12 @@ public class CourierService {
                 jdbc.update("UPDATE order_deliveries SET status=?, failure_reason=NULL, cash_collected=?, delivered_at=CURRENT_TIMESTAMP WHERE order_id=?",
                         next, cash, orderId);
             }
+            case CourierRules.RETURNED -> {
+                // The parcel is back at the shop: the order is cancelled and its stock returns. The reason
+                // of the failed delivery stays on the row.
+                orders.cancelUndeliveredOrder(orderId);
+                jdbc.update("UPDATE order_deliveries SET status=? WHERE order_id=?", next, orderId);
+            }
             default -> throw new IllegalArgumentException("Ky hap nuk lejohet tani.");
         }
         return deliveries("d.order_id=?", orderId).get(0);
@@ -358,7 +366,7 @@ public class CourierService {
                   JOIN couriers c ON c.id=d.courier_id JOIN users u ON u.id=c.user_id
                   LEFT JOIN payments p ON p.order_id=o.id
                   LEFT JOIN organizations org ON org.id=o.organization_id
-                 WHERE """ + " " + where + " ORDER BY (d.status='DELIVERED'), d.assigned_at", args);
+                 WHERE """ + " " + where + " ORDER BY (d.status IN ('DELIVERED','RETURNED')), d.assigned_at", args);
         if (rows.isEmpty()) return out;
         List<Object> ids = rows.stream().map(r -> r.get("order_id")).toList();
         String marks = String.join(",", java.util.Collections.nCopies(ids.size(), "?"));

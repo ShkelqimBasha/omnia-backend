@@ -201,6 +201,28 @@ class CourierFlowIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void aFailedDeliveryCanBeReturnedToTheShopWhichCancelsTheOrder() {
+        signedIn(admin);
+        var courier = service.addOmniaCourier(courierUser.getUsername());
+        service.assignAsAdmin(order.getId(), courier.id());
+        signedIn(courierUser);
+        service.update(order.getId(), new CourierService.StatusRequest("PICKED_UP", null, null));
+        // Returning is only for a parcel that could not be delivered.
+        assertThrows(IllegalArgumentException.class, () -> service.update(order.getId(),
+                new CourierService.StatusRequest("RETURNED", null, null)));
+        service.update(order.getId(), new CourierService.StatusRequest("FAILED", "Nuk e donte", null));
+        var returned = service.update(order.getId(), new CourierService.StatusRequest("RETURNED", null, null));
+        assertEquals("RETURNED", returned.status());
+        assertEquals("CANCELLED", returned.orderStatus());
+        assertEquals("Nuk e donte", returned.failureReason());
+        // Closed: no further step, and the courier no longer carries it.
+        assertThrows(IllegalArgumentException.class, () -> service.update(order.getId(),
+                new CourierService.StatusRequest("ON_THE_WAY", null, null)));
+        signedIn(admin);
+        service.removeOmniaCourier(courier.id());
+    }
+
+    @Test
     void shopAssignsOnlyItsOwnOrdersToItsOwnCouriers() {
         signedIn(admin);
         var omnia = service.addOmniaCourier(courierUser.getEmail());

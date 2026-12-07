@@ -12,14 +12,17 @@ public final class CourierRules {
     public static final String ON_THE_WAY = "ON_THE_WAY";
     public static final String DELIVERED = "DELIVERED";
     public static final String FAILED = "FAILED";
+    /** After a failed delivery the parcel went back to the shop: the order is cancelled and its stock returns. */
+    public static final String RETURNED = "RETURNED";
 
     /** What the courier may mark next. */
     private static final Map<String, Set<String>> NEXT = Map.of(
             ASSIGNED, Set.of(PICKED_UP),
             PICKED_UP, Set.of(ON_THE_WAY, DELIVERED, FAILED),
             ON_THE_WAY, Set.of(DELIVERED, FAILED),
-            FAILED, Set.of(ON_THE_WAY, DELIVERED),
-            DELIVERED, Set.of());
+            FAILED, Set.of(ON_THE_WAY, DELIVERED, RETURNED),
+            DELIVERED, Set.of(),
+            RETURNED, Set.of());
 
     /** Order statuses a courier can be assigned to: confirmed by the shop and not yet delivered. */
     public static final Set<String> ASSIGNABLE_ORDER = Set.of("CONFIRMED", "PROCESSING", "SHIPPED");

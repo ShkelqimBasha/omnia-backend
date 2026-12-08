@@ -41,6 +41,12 @@ public interface OrderService {
             Long id,
             com.omnia.backend.enums.OrderStatus status
     );
+
+    /**
+     * A shipped order that could not be delivered and came back to the shop:
+     * cancelled, and its stock is put back. Called by the courier flow.
+     */
+    OrderResponse cancelUndeliveredOrder(Long id);
     List<OrderStatusHistoryResponse>
     getOrderStatusHistoryForAdmin(
             Long id

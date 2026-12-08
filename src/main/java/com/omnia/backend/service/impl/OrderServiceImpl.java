@@ -685,6 +685,26 @@ public class OrderServiceImpl implements OrderService {
                 items
         );
     }
+    @Override
+    @Transactional
+    public OrderResponse cancelUndeliveredOrder(Long id) {
+        Order order = orderRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Order not found"));
+        if (payPalOrderGuard != null) payPalOrderGuard.check(order, true);
+        OrderStatus currentStatus = order.getStatus();
+        if (currentStatus != OrderStatus.SHIPPED) {
+            throw new IllegalArgumentException(
+                    "Only a shipped order can be returned: " + currentStatus);
+        }
+        List<OrderItem> items = orderItemRepository.findByOrderId(order.getId());
+        restoreOrderStock(items);
+        order.setStatus(OrderStatus.CANCELLED);
+        Order savedOrder = orderRepository.save(order);
+        recordOrderStatusChange(savedOrder, currentStatus, OrderStatus.CANCELLED, getCurrentUser());
+        publishOrderStatusChangedEvent(savedOrder);
+        return mapOrderResponse(savedOrder, items);
+    }
+
     private Coupon findCouponForCheckout(
             String couponCode
     ) {

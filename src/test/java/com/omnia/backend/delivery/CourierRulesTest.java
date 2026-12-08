@@ -19,6 +19,10 @@ class CourierRulesTest {
         assertTrue(CourierRules.canMove("PICKED_UP", "DELIVERED"));
         assertTrue(CourierRules.canMove("ON_THE_WAY", "FAILED"));
         assertTrue(CourierRules.canMove("FAILED", "ON_THE_WAY"), "try again");
+        assertTrue(CourierRules.canMove("FAILED", "RETURNED"), "or bring it back to the shop");
+        assertFalse(CourierRules.canMove("ON_THE_WAY", "RETURNED"), "only after a failed delivery");
+        assertFalse(CourierRules.canMove("RETURNED", "ON_THE_WAY"), "a returned parcel is closed");
+        assertFalse(CourierRules.carrying("RETURNED"));
         assertFalse(CourierRules.canMove("DELIVERED", "FAILED"));
         assertFalse(CourierRules.canMove("ASSIGNED", "nonsense"));
     }

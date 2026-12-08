@@ -65,9 +65,9 @@ public class AuthController {
             return "";
         }
 
-        return "<p><a href=\""
+        return "<a class=\"btn\" href=\""
                 + HtmlUtils.htmlEscape(webLoginUrl)
-                + "\">Hyr në web</a></p>\n";
+                + "\">Hyr në web</a>\n";
     }
 
     @PostMapping("/register")
@@ -129,16 +129,31 @@ public class AuthController {
                           <meta name="viewport" content="width=device-width, initial-scale=1">
                           <title>Email-i u verifikua | Omnia</title>
                           <style>
-                            body{margin:0;background:#0b1423;color:#f3f6fb;font:1rem system-ui,sans-serif}
-                            main{max-width:28rem;margin:12vh auto;padding:1.5rem}
-                            a{display:inline-block;padding:.8rem 1.2rem;border-radius:.65rem;background:#6746d8;color:white}
+                            :root{--bg:#f4f6f8;--card:#fff;--text:#111827;--muted:#4b5563;--line:#e5e7eb;--brand:#0f8b7f;--on:#fff}
+                            @media (prefers-color-scheme:dark){:root{--bg:#0f1115;--card:#171a20;--text:#f3f4f6;--muted:#a8afbb;--line:#2b3038;--brand:#2dd4bf;--on:#06231f}}
+                            *{box-sizing:border-box}
+                            body{margin:0;min-height:100vh;display:grid;place-items:center;padding:1.25rem;background:var(--bg);color:var(--text);font:1rem/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+                            main{width:100%%;max-width:26rem;padding:2rem 1.5rem;border:1px solid var(--line);border-radius:1.5rem;background:var(--card);text-align:center;box-shadow:0 12px 32px rgba(0,0,0,.08)}
+                            .brand{margin:0 0 1.5rem;font-weight:700;letter-spacing:.02em;color:var(--brand)}
+                            .ok{width:4rem;height:4rem;margin:0 auto 1rem;display:grid;place-items:center;border-radius:50%%;background:var(--brand);color:var(--on)}
+                            h1{margin:0 0 .5rem;font-size:1.5rem;line-height:1.25}
+                            p{margin:0;color:var(--muted)}
+                            .actions{display:grid;gap:.75rem;margin:1.5rem 0 1.25rem}
+                            .btn{display:block;padding:.85rem 1.2rem;border:1px solid var(--brand);border-radius:.75rem;background:var(--brand);color:var(--on);font-weight:600;text-decoration:none}
+                            .btn+.btn{background:transparent;color:var(--brand)}
+                            .btn:focus-visible{outline:3px solid var(--brand);outline-offset:3px}
+                            .hint{font-size:.875rem}
                           </style>
                         </head>
                         <body><main>
+                          <p class="brand">Omnia</p>
+                          <div class="ok" aria-hidden="true"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
                           <h1>Email-i u verifikua</h1>
                           <p>Tani mund të hysh në llogarinë tënde.</p>
-                          <a href="omnia://email-verified">Hap Omnia</a>
-                          %s<p>Nëse aplikacioni nuk hapet, hape Omnia nga telefoni dhe zgjidh Hyr.</p>
+                          <div class="actions">
+                          %s<a class="btn" href="omnia://email-verified">Hap aplikacionin Omnia</a>
+                          </div>
+                          <p class="hint">Nëse aplikacioni nuk hapet, hape Omnia nga telefoni dhe zgjidh Hyr.</p>
                         </main></body>
                         </html>
                         """.formatted(webLoginButton()));

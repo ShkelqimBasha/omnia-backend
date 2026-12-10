@@ -5,6 +5,7 @@ services:
     environment:
       OMNIA_PUSH_ENABLED: "true"
       OMNIA_PUSH_PROJECT_ID: "omnia-996c0"
+      OMNIA_PUSH_ANDROID_PACKAGE: "com.omnia.shop"
       GOOGLE_APPLICATION_CREDENTIALS: "/run/omnia/firebase-service-account.json"
     volumes:
       - type: bind

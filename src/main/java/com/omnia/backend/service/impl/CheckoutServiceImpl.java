@@ -666,7 +666,7 @@ public class CheckoutServiceImpl
                                             ? null
                                             : com.omnia.backend.catalog.ProductSizes.orderInfo(
                                                     com.omnia.backend.catalog.ListingRules.kindOf(product),
-                                                    prepared.size().getVariantValue()
+                                                    prepared.size()
                                             )
                             )
                             .unitPrice(

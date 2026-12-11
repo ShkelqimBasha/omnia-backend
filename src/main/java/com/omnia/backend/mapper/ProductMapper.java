@@ -90,6 +90,7 @@ public class ProductMapper {
                 .status(
                         product.getStatus().name()
                 )
+                .colors(colorViews(product))
                 .sizes(sizes)
                 .sizeRequired(!sizes.isEmpty())
                 .build();
@@ -98,14 +99,34 @@ public class ProductMapper {
     /** Sizes of clothing and shoes; [] for other kinds and for listings without sizes. */
     static java.util.List<ProductResponse.SizeView> sizeViews(
             com.omnia.backend.enums.CategoryKind kind, Product product) {
-        return com.omnia.backend.catalog.ProductSizes.sizesOf(product).stream()
+        return com.omnia.backend.catalog.ProductSizes.listedSizesOf(product).stream()
                 .map(v -> ProductResponse.SizeView.builder()
                         .id(v.getId())
                         .value(v.getVariantValue())
-                        .label(com.omnia.backend.catalog.ProductSizes.label(v.getVariantValue()))
+                        .label(com.omnia.backend.catalog.ProductSizes.label(v))
+                        .sizeLabel(com.omnia.backend.catalog.ProductSizes.label(v.getVariantValue()))
+                        .color(com.omnia.backend.catalog.ProductSizes.colorOf(v))
                         .stock(v.getStock() == null ? 0 : v.getStock())
                         .build())
                 .toList();
+    }
+
+    /** Colours of clothing and shoes in display order; [] for a listing without colours. */
+    static java.util.List<ProductResponse.ColorView> colorViews(Product product) {
+        if (com.omnia.backend.catalog.ProductSizes.sizesOf(product).isEmpty()) return java.util.List.of();
+        return com.omnia.backend.catalog.ProductSizes.colorsOf(product).stream()
+                .map(c -> ProductResponse.ColorView.builder()
+                        .name(c.getName())
+                        .hex(c.getHex())
+                        .imageUrl(imageUrl(c.getImage()))
+                        .build())
+                .toList();
+    }
+
+    /** The URL a photo has in {@link #galleryImageUrls}; null for no photo or one the gallery leaves out. */
+    private static String imageUrl(com.omnia.backend.entity.ProductImage image) {
+        if (image == null || (image.getUploadedFile() == null && !image.isLegacyUrlBacked())) return null;
+        return ProductImageMapper.toResponse(image).getImageUrl();
     }
     private static java.util.List<ProductResponse.AttributeView> attributeDetails(
             com.omnia.backend.enums.CategoryKind kind, Product product) {

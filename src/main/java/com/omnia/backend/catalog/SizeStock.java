@@ -58,7 +58,8 @@ public final class SizeStock {
         if (size == null) {
             throw new IllegalArgumentException("Insufficient stock for product: " + product.getName());
         }
-        String label = ProductSizes.label(size.getVariantValue());
+        // "Rozë · M" for a size of a colour, "M" otherwise.
+        String label = ProductSizes.label(size);
         throw new IllegalArgumentException(available <= 0
                 ? "Masa " + label + " ka mbaruar për produktin: " + product.getName()
                 : "Nuk ka mjaftueshëm sasi për masën " + label + " (mbeten " + available
@@ -84,7 +85,7 @@ public final class SizeStock {
     /**
      * Puts back the stock of a cancelled order line on a locked product. The
      * line's size gets it back. When the size no longer exists (deleted, so the
-     * line's variant_id is NULL), a product with a single size gets it on that
+     * line's variant_id is NULL, or its colour was removed), a product with a single size gets it on that
      * size (this covers orders placed before sizes existed); with several sizes
      * there is no way to know which, so nothing is put back.
      *
@@ -96,10 +97,13 @@ public final class SizeStock {
             product.setStock(available(product, null) + quantity);
             return true;
         }
-        ProductVariant target = sizes.stream()
+        // Only sizes the product still lists: a row kept for a cart line after its
+        // colour was removed is not sold any more, so stock put there would be lost.
+        List<ProductVariant> listed = ProductSizes.listedSizesOf(product);
+        ProductVariant target = listed.stream()
                 .filter(size -> variantId != null && Objects.equals(size.getId(), variantId))
                 .findFirst()
-                .orElse(sizes.size() == 1 ? sizes.get(0) : null);
+                .orElse(listed.size() == 1 ? listed.get(0) : null);
         if (target == null) return false;
         target.setStock(available(product, target) + quantity);
         syncProductStock(product);

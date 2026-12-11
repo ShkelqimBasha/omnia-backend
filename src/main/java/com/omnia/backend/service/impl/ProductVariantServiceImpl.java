@@ -55,6 +55,7 @@ public class ProductVariantServiceImpl implements ProductVariantService {
                 .orElseThrow(() -> new ResourceNotFoundException("Product not found"));
 
         requireCanManageProduct(product);
+        requireNoColors(product);
 
         ProductVariant variant = ProductVariant.builder()
                 .product(product)
@@ -88,6 +89,7 @@ public class ProductVariantServiceImpl implements ProductVariantService {
         Product product = lockedProductOf(variant);
 
         requireCanManageProduct(product);
+        requireNoColors(product);
 
         applyRequest(product, variant, request);
 
@@ -106,6 +108,7 @@ public class ProductVariantServiceImpl implements ProductVariantService {
         Product product = lockedProductOf(variant);
 
         requireCanManageProduct(product);
+        requireNoColors(product);
 
         // A size chosen in an open cart stays, sold out, so that cart line keeps working.
         if (cartItemRepository.existsByVariantId(variant.getId())) {
@@ -116,6 +119,17 @@ public class ProductVariantServiceImpl implements ProductVariantService {
             variantRepository.delete(variant);
         }
         SizeStock.syncProductStock(product);
+    }
+
+    /*
+     * These endpoints write one size at a time and know nothing about colours:
+     * a product with colours is changed as a whole from the product form.
+     */
+    private static void requireNoColors(Product product) {
+        if (ProductSizes.hasColors(product)) {
+            throw new IllegalArgumentException(
+                    "Ky produkt ka ngjyra: ndryshoji masat nga forma e produktit");
+        }
     }
 
     private Product lockedProductOf(ProductVariant variant) {
@@ -143,6 +157,7 @@ public class ProductVariantServiceImpl implements ProductVariantService {
                 .anyMatch(other -> other != variant
                         && !java.util.Objects.equals(other.getId(), variant.getId())
                         && ProductSizes.isSize(other)
+                        && ProductSizes.colorOf(other) == null
                         && value.equals(other.getVariantValue()));
         if (duplicate) {
             throw new IllegalArgumentException("Masa ekziston tashmë: " + ProductSizes.label(value));
@@ -152,6 +167,7 @@ public class ProductVariantServiceImpl implements ProductVariantService {
         }
         variant.setVariantName(ProductSizes.VARIANT_NAME);
         variant.setVariantValue(value);
+        variant.setColor("");
         variant.setPriceAdjustment(BigDecimal.ZERO);
         variant.setStock(request.getStock());
     }

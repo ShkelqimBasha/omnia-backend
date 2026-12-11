@@ -34,6 +34,8 @@ public class ProductSizeWriter {
 
     /**
      * Makes the product's sizes equal to {@code sizes} (already normalized).
+     * With colours a size is a (colour, size) pair: the colours themselves are
+     * written first, by {@link ProductColorWriter}.
      * A size that stays keeps its id, so cart lines pointing at it stay valid.
      * A removed size is deleted, unless an open cart line points at it: then it
      * stays with stock 0 so the buyer sees it as sold out. An empty list makes
@@ -46,21 +48,27 @@ public class ProductSizeWriter {
     public void replace(Product product, List<SizeInput> sizes) {
         Map<String, ProductVariant> existing = new LinkedHashMap<>();
         for (ProductVariant variant : product.getVariants()) {
-            if (ProductSizes.isSize(variant)) existing.put(variant.getVariantValue(), variant);
+            if (ProductSizes.isSize(variant)) {
+                existing.put(key(variant.getColor(), variant.getVariantValue()), variant);
+            }
         }
 
         for (SizeInput size : sizes) {
-            ProductVariant variant = existing.remove(size.value());
+            String color = size.color() == null ? "" : size.color();
+            ProductVariant variant = existing.remove(key(color, size.value()));
             if (variant == null) {
                 variant = variantRepository.save(ProductVariant.builder()
                         .product(product)
                         .variantName(ProductSizes.VARIANT_NAME)
                         .variantValue(size.value())
+                        .color(color)
                         .priceAdjustment(BigDecimal.ZERO)
                         .stock(size.stock())
                         .build());
                 product.getVariants().add(variant);
             } else {
+                // The colour's spelling may have changed ("rozë" to "Rozë").
+                variant.setColor(color);
                 variant.setStock(size.stock());
             }
         }
@@ -69,6 +77,12 @@ public class ProductSizeWriter {
         for (ProductVariant removed : new ArrayList<>(existing.values())) {
             if (!unsized && cartItemRepository.existsByVariantId(removed.getId())) {
                 removed.setStock(0);
+                // Its colour may have been renamed ("Rozë" to "rozë"): the row follows the colour.
+                for (com.omnia.backend.entity.ProductColor color : product.getColors()) {
+                    if (ProductSizes.colorKey(color.getName()).equals(ProductSizes.colorKey(removed.getColor()))) {
+                        removed.setColor(color.getName());
+                    }
+                }
                 continue;
             }
             if (unsized) cartItemRepository.deleteByVariantId(removed.getId());
@@ -78,5 +92,9 @@ public class ProductSizeWriter {
         variantRepository.flush();
 
         SizeStock.syncProductStock(product);
+    }
+
+    private static String key(String color, String value) {
+        return ProductSizes.colorKey(color) + '\n' + value;
     }
 }

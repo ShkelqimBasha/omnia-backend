@@ -44,6 +44,13 @@ public class ProductServiceImpl
     }
 
 
+    private ProductColorWriter colorWriter;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setColorWriter(ProductColorWriter colorWriter) {
+        this.colorWriter = colorWriter;
+    }
+
     private static final int MAX_PAGE_SIZE = 100;
 
     /** Time zone of the dates in product_daily_stats (see ProductActivityCounter). */
@@ -137,11 +144,25 @@ public class ProductServiceImpl
 
         com.omnia.backend.enums.CategoryKind kind =
                 com.omnia.backend.enums.CategoryKind.fromNullable(category.getKind());
+        List<com.omnia.backend.catalog.ProductSizes.ColorInput> colors =
+                com.omnia.backend.catalog.ProductSizes.normalizeColors(kind, colorInputs(request));
+        if (!colors.isEmpty()) {
+            if (request.getSizes() == null) {
+                throw new IllegalArgumentException(SIZES_NEEDED_WITH_COLORS);
+            }
+            if (colors.stream().anyMatch(color -> color.imageId() != null)) {
+                throw new IllegalArgumentException(
+                        "Fotoja e një ngjyre zgjidhet pasi të ngarkohen fotot e produktit");
+            }
+        }
+        // With colours the listing field "color" is written by the server (see withColorAttribute).
         com.omnia.backend.catalog.ListingRules.NormalizedListing listing =
                 com.omnia.backend.catalog.ListingRules.normalize(
-                        kind, request.getAttributes(), request.getBrand());
+                        kind,
+                        colors.isEmpty() ? request.getAttributes() : withoutColor(request.getAttributes()),
+                        request.getBrand());
         List<com.omnia.backend.catalog.ProductSizes.SizeInput> sizes =
-                com.omnia.backend.catalog.ProductSizes.normalize(kind, sizeInputs(request));
+                com.omnia.backend.catalog.ProductSizes.normalize(kind, sizeInputs(request), colors);
         if (sizes.isEmpty()) {
             requireStock(request);
         }
@@ -158,7 +179,9 @@ public class ProductServiceImpl
                                 request.getDescription()
                         )
                         .brand(listing.brand())
-                        .attributes(listing.attributes())
+                        .attributes(colors.isEmpty() ? listing.attributes()
+                                : withColorAttribute(listing.attributes(), colors.stream()
+                                        .map(com.omnia.backend.catalog.ProductSizes.ColorInput::name).toList()))
                         .saleMode(com.omnia.backend.catalog.ListingRules.resolveSaleMode(
                                 kind, request.getSaleMode(), carOnline()))
                         .price(request.getPrice())
@@ -175,6 +198,9 @@ public class ProductServiceImpl
 
         Product savedProduct =
                 productRepository.save(product);
+        if (!colors.isEmpty()) {
+            colorWriter().replace(savedProduct, colors);
+        }
         if (!sizes.isEmpty()) {
             sizeWriter().replace(savedProduct, sizes);
         }
@@ -431,6 +457,21 @@ public class ProductServiceImpl
                 request.getSaleMode() == null && sameCategory && product.getSaleMode() != null
                         ? product.getSaleMode().name()
                         : request.getSaleMode();
+        /*
+         * With colours the listing field "color" holds their names and is
+         * written by the server below; whatever is stored or sent for it is
+         * left out here. When this request removes the colours, the text the
+         * server wrote for them goes too.
+         */
+        boolean hadColors = com.omnia.backend.catalog.ProductSizes.hasColors(product);
+        boolean willHaveColors = request.getColors() != null
+                ? !request.getColors().isEmpty()
+                : hadColors && com.omnia.backend.catalog.ProductSizes.supportsSizes(targetKind);
+        if (willHaveColors
+                || (hadColors && rawAttributes != null
+                && colorAttributeOf(product).equals(rawAttributes.get(COLOR_FIELD)))) {
+            rawAttributes = withoutColor(rawAttributes);
+        }
         com.omnia.backend.catalog.ListingRules.NormalizedListing listing =
                 com.omnia.backend.catalog.ListingRules.normalize(
                         targetKind, rawAttributes, request.getBrand());
@@ -455,17 +496,27 @@ public class ProductServiceImpl
         Integer notificationPreviousStock = product.getStock();
         com.omnia.backend.enums.CategoryKind previousKind =
                 com.omnia.backend.catalog.ListingRules.kindOf(product);
-        List<com.omnia.backend.catalog.ProductSizes.SizeInput> sizes =
-                sizesForUpdate(product, previousKind, targetKind, request);
+        SizePlan plan = sizesForUpdate(product, previousKind, targetKind, request);
+        List<com.omnia.backend.catalog.ProductSizes.SizeInput> sizes = plan.sizes();
         if (sizes != null && sizes.isEmpty()) {
             requireStock(request);
         }
         product.setCategory(targetCategory);
         product.setOrganization(targetOrganization);
-        if (sizes != null) {
+        if (sizes != null || plan.colors() != null) {
             // Sizes change: hold the product row like checkout does while stock moves.
             productRepository.findByIdForUpdate(product.getId());
+        }
+        if (plan.colors() != null) {
+            colorWriter().replace(product, plan.colors());
+        }
+        if (sizes != null) {
             sizeWriter().replace(product, sizes);
+        }
+        if (com.omnia.backend.catalog.ProductSizes.hasColors(product)) {
+            product.setAttributes(withColorAttribute(product.getAttributes(),
+                    com.omnia.backend.catalog.ProductSizes.colorsOf(product).stream()
+                            .map(com.omnia.backend.entity.ProductColor::getName).toList()));
         }
         if (com.omnia.backend.catalog.ProductSizes.sizesOf(product).isEmpty()) {
             requireStock(request);
@@ -502,7 +553,7 @@ public class ProductServiceImpl
         return request.getSizes().stream()
                 .map(size -> size == null ? null
                         : new com.omnia.backend.catalog.ProductSizes.SizeInput(
-                                size.getValue(), size.getStock()))
+                                size.getValue(), size.getStock(), size.getColor()))
                 .toList();
     }
 
@@ -512,30 +563,124 @@ public class ProductServiceImpl
         }
     }
 
+    private static final String COLOR_FIELD = "color";
+
+    private static final String SIZES_NEEDED_WITH_COLORS =
+            "Dërgo edhe masat kur dërgon ngjyrat: çdo masë me ngjyrën e saj";
+
+    private static List<com.omnia.backend.catalog.ProductSizes.ColorInput> colorInputs(
+            ProductRequest request) {
+        if (request.getColors() == null) return null;
+        return request.getColors().stream()
+                .map(color -> color == null ? null
+                        : new com.omnia.backend.catalog.ProductSizes.ColorInput(
+                                color.getName(), color.getHex(), color.getImageId()))
+                .toList();
+    }
+
+    /** The text the server keeps in the listing field "color" for the product's colours. */
+    private static String colorAttributeOf(Product product) {
+        return com.omnia.backend.catalog.ProductSizes.colorAttribute(
+                com.omnia.backend.catalog.ProductSizes.colorsOf(product).stream()
+                        .map(com.omnia.backend.entity.ProductColor::getName).toList());
+    }
+
+    private static java.util.Map<String, Object> withoutColor(java.util.Map<String, Object> attributes) {
+        if (attributes == null || !attributes.containsKey(COLOR_FIELD)) return attributes;
+        java.util.Map<String, Object> out = new java.util.LinkedHashMap<>(attributes);
+        out.remove(COLOR_FIELD);
+        return out;
+    }
+
     /**
-     * The sizes an update writes, or null to leave them as they are.
-     * Sent sizes replace the current ones. Moving to a category without sizes
-     * drops them. Moving between clothing and shoes needs the new sizes, since
-     * "M" is not a shoe number.
+     * The attributes with "color" set to the colour names joined with ", ",
+     * so the catalogue filter on that field finds the product by its colours.
      */
-    private List<com.omnia.backend.catalog.ProductSizes.SizeInput> sizesForUpdate(
+    private static java.util.Map<String, Object> withColorAttribute(
+            java.util.Map<String, Object> attributes, List<String> names) {
+        java.util.Map<String, Object> out = attributes == null
+                ? new java.util.LinkedHashMap<>() : new java.util.LinkedHashMap<>(attributes);
+        out.put(COLOR_FIELD, com.omnia.backend.catalog.ProductSizes.colorAttribute(names));
+        return out;
+    }
+
+    /**
+     * What an update writes: {@code sizes} null leaves the sizes as they are,
+     * {@code colors} null leaves the colours as they are (an empty list removes them).
+     */
+    private record SizePlan(List<com.omnia.backend.catalog.ProductSizes.SizeInput> sizes,
+                            List<com.omnia.backend.catalog.ProductSizes.ColorInput> colors) {
+    }
+
+    /**
+     * The sizes and colours an update writes.
+     * Sent sizes replace the current ones. Moving to a category without sizes
+     * drops them, with the colours. Moving between clothing and shoes needs
+     * the new sizes, since "M" is not a shoe number.
+     *
+     * <p>Sent colours replace the current ones and need the sizes in the same
+     * request. Sizes sent without "colors" keep the product's colours, so each
+     * must name one: a client that does not know colours cannot change the
+     * sizes of a product with colours (it would silently drop them).
+     */
+    private SizePlan sizesForUpdate(
             Product product,
             com.omnia.backend.enums.CategoryKind previousKind,
             com.omnia.backend.enums.CategoryKind targetKind,
             ProductRequest request) {
         boolean hasSizes = product.getVariants().stream()
                 .anyMatch(com.omnia.backend.catalog.ProductSizes::isSize);
+        boolean hasColors = com.omnia.backend.catalog.ProductSizes.hasColors(product);
+        boolean sizedKind = com.omnia.backend.catalog.ProductSizes.supportsSizes(targetKind);
+
+        List<com.omnia.backend.catalog.ProductSizes.ColorInput> requested = colorInputs(request);
+        if (requested != null && requested.isEmpty() && !hasColors) {
+            requested = null; // "no colours" for a product without colours: nothing to do
+        }
+        if (requested != null) {
+            if (request.getSizes() == null) {
+                throw new IllegalArgumentException(SIZES_NEEDED_WITH_COLORS);
+            }
+            List<com.omnia.backend.catalog.ProductSizes.ColorInput> colors =
+                    com.omnia.backend.catalog.ProductSizes.normalizeColors(targetKind, requested);
+            List<com.omnia.backend.catalog.ProductSizes.SizeInput> sizes =
+                    com.omnia.backend.catalog.ProductSizes.normalize(targetKind, sizeInputs(request), colors);
+            return new SizePlan(sizes.isEmpty() && !hasSizes ? null : sizes, colors);
+        }
+
         if (request.getSizes() != null) {
+            if (hasColors && sizedKind) {
+                boolean withoutColor = request.getSizes().isEmpty() || request.getSizes().stream()
+                        .anyMatch(size -> size == null || size.getColor() == null || size.getColor().isBlank());
+                if (withoutColor) {
+                    throw new IllegalArgumentException(
+                            "Ky produkt ka ngjyra: çdo masë duhet të ketë ngjyrën e saj. "
+                                    + "Ndryshoji masat nga forma e produktit në faqen e internetit.");
+                }
+                List<com.omnia.backend.catalog.ProductSizes.ColorInput> current =
+                        com.omnia.backend.catalog.ProductSizes.colorsOf(product).stream()
+                                .map(color -> new com.omnia.backend.catalog.ProductSizes.ColorInput(
+                                        color.getName(), color.getHex(), null))
+                                .toList();
+                return new SizePlan(com.omnia.backend.catalog.ProductSizes.normalize(
+                        targetKind, sizeInputs(request), current), null);
+            }
             List<com.omnia.backend.catalog.ProductSizes.SizeInput> sizes =
                     com.omnia.backend.catalog.ProductSizes.normalize(targetKind, sizeInputs(request));
-            return sizes.isEmpty() && !hasSizes ? null : sizes;
+            // Reached with colours only when the new category has no sizes: they go with the sizes.
+            return new SizePlan(sizes.isEmpty() && !hasSizes ? null : sizes, hasColors ? List.of() : null);
         }
-        if (!hasSizes) return null;
-        if (!com.omnia.backend.catalog.ProductSizes.supportsSizes(targetKind)) return List.of();
+        if (!hasSizes) return new SizePlan(null, hasColors && !sizedKind ? List.of() : null);
+        if (!sizedKind) return new SizePlan(List.of(), hasColors ? List.of() : null);
         if (previousKind != targetKind) {
             throw new IllegalArgumentException("Dërgo masat për kategorinë e re");
         }
-        return null;
+        return new SizePlan(null, null);
+    }
+
+    private ProductColorWriter colorWriter() {
+        if (colorWriter == null) throw new IllegalStateException("Product colours are not available");
+        return colorWriter;
     }
 
     private ProductSizeWriter sizeWriter() {

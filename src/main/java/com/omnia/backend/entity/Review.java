@@ -53,4 +53,11 @@ public class Review {
 
     @Column(name = "created_at", insertable = false, updatable = false)
     private LocalDateTime createdAt;
+
+    /** Photos the author attached (at most 3), in order. Deleted together with the review. */
+    @Builder.Default
+    @OneToMany(mappedBy = "review", cascade = CascadeType.REMOVE, orphanRemoval = true)
+    @OrderBy("sortPosition ASC, id ASC")
+    @org.hibernate.annotations.BatchSize(size = 50)
+    private java.util.List<ReviewImage> images = new java.util.ArrayList<>();
 }

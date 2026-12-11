@@ -100,7 +100,8 @@ public class FileUploadController {
             )
             Long fileId
     ) {
-        // Guests may only download photos of ACTIVE products and logos of ACTIVE organizations.
+        // Guests may only download photos of ACTIVE products, logos of ACTIVE organizations
+        // and photos of visible reviews on ACTIVE products.
         if (isGuest()
                 && !publicCatalogMediaService.isPublicCatalogFile(fileId)) {
             return ResponseEntity

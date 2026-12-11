@@ -34,6 +34,14 @@ public class ReviewServiceImpl implements ReviewService {
         this.userRepository = userRepository;
     }
 
+    /* Review photos and their stored files. */
+    private ReviewImageStore reviewImageStore;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setReviewImageStore(ReviewImageStore reviewImageStore) {
+        this.reviewImageStore = reviewImageStore;
+    }
+
     @Override
     @Transactional
     public ReviewResponse createReview(Long productId, ReviewRequest request) {
@@ -139,7 +147,73 @@ public class ReviewServiceImpl implements ReviewService {
             throw new RuntimeException("You are not allowed to delete this review");
         }
 
+        deleteWithPhotos(review);
+    }
+
+    @Override
+    @Transactional
+    public ReviewResponse addReviewImage(Long reviewId, org.springframework.web.multipart.MultipartFile file) {
+
+        User user = getCurrentUser();
+
+        // Locked, so two uploads at once cannot both pass the limit.
+        Review review = findForModeration(reviewId);
+
+        if (!review.getUser().getId().equals(user.getId())) {
+            throw new org.springframework.security.access.AccessDeniedException(
+                    "Only the author can add photos to this review");
+        }
+
+        if (review.getImages().size() >= MAX_REVIEW_IMAGES) {
+            throw new IllegalArgumentException(
+                    "Të shumtën " + MAX_REVIEW_IMAGES + " foto për një vlerësim");
+        }
+
+        reviewImageStore.add(review, file);
+
+        return ReviewMapper.toResponse(review);
+    }
+
+    @Override
+    @Transactional
+    public ReviewResponse deleteReviewImage(Long reviewId, Long imageId) {
+
+        User user = getCurrentUser();
+
+        Review review = findForModeration(reviewId);
+
+        if (!review.getUser().getId().equals(user.getId()) && !isSuperAdmin()) {
+            throw new org.springframework.security.access.AccessDeniedException(
+                    "You are not allowed to delete photos of this review");
+        }
+
+        com.omnia.backend.entity.ReviewImage image = review.getImages()
+                .stream()
+                .filter(candidate -> candidate.getId() != null && candidate.getId().equals(imageId))
+                .findFirst()
+                .orElseThrow(() -> new ResourceNotFoundException("Review photo not found"));
+
+        reviewImageStore.remove(review, image);
+
+        return ReviewMapper.toResponse(review);
+    }
+
+    /* Deletes the review, its photo rows and then the stored files of those photos. */
+    private void deleteWithPhotos(Review review) {
+
+        List<Long> fileIds = review.getImages() == null
+                ? List.of()
+                : review.getImages()
+                .stream()
+                .filter(image -> image.getUploadedFile() != null)
+                .map(image -> image.getUploadedFile().getId())
+                .toList();
+
         reviewRepository.delete(review);
+
+        if (!fileIds.isEmpty()) {
+            reviewImageStore.deleteFiles(fileIds);
+        }
     }
     @Override
     @Transactional(readOnly = true)
@@ -163,7 +237,7 @@ public class ReviewServiceImpl implements ReviewService {
                         )
                 );
 
-        reviewRepository.delete(review);
+        deleteWithPhotos(review);
     }
 
     @Override
@@ -209,12 +283,16 @@ public class ReviewServiceImpl implements ReviewService {
     }
 
     private User requireSuperAdmin() {
-        var authentication = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
-        if (authentication == null || !authentication.isAuthenticated()
-                || authentication.getAuthorities().stream().noneMatch(a -> "ROLE_SUPER_ADMIN".equals(a.getAuthority()))) {
+        if (!isSuperAdmin()) {
             throw new org.springframework.security.access.AccessDeniedException("Super administrator access required");
         }
         return getCurrentUser();
+    }
+
+    private boolean isSuperAdmin() {
+        var authentication = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        return authentication != null && authentication.isAuthenticated()
+                && authentication.getAuthorities().stream().anyMatch(a -> "ROLE_SUPER_ADMIN".equals(a.getAuthority()));
     }
 
     private User getCurrentUser() {

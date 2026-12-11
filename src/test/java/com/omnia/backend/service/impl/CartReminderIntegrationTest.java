@@ -1,0 +1,461 @@
+package com.omnia.backend.service.impl;
+
+import com.omnia.backend.dto.request.AddToCartRequest;
+import com.omnia.backend.dto.request.CreateOrderItemRequest;
+import com.omnia.backend.dto.request.CreateOrderRequest;
+import com.omnia.backend.dto.request.UpdateCartItemRequest;
+import com.omnia.backend.dto.response.CartResponse;
+import com.omnia.backend.entity.*;
+import com.omnia.backend.enums.*;
+import com.omnia.backend.integration.AbstractIntegrationTest;
+import com.omnia.backend.security.service.CurrentUserService;
+import com.omnia.backend.service.interfaces.CartService;
+import com.omnia.backend.service.interfaces.CheckoutService;
+import com.omnia.backend.service.interfaces.OrderService;
+import jakarta.persistence.EntityManager;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.AuthorityUtils;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+/**
+ * Cart reminder ("Ke lënë diçka në shportë"): PUT /api/cart/reminder, the writes of the server cart,
+ * the timing rules of {@link CartReminderJob}, the notice in the inbox and as a push, and the row
+ * disappearing when the buyer orders.
+ */
+@Transactional
+class CartReminderIntegrationTest extends AbstractIntegrationTest {
+
+    @Autowired private EntityManager em;
+    @Autowired private JdbcTemplate jdbc;
+    @Autowired private CartReminderJob job;
+    @Autowired private CartReminders reminders;
+    @Autowired private CartService cartService;
+    @Autowired private CheckoutService checkoutService;
+    @Autowired private OrderService orderService;
+    @Autowired private PlatformTransactionManager transactions;
+
+    private CurrentUserService current;
+    private NotificationInbox inbox;
+    private User buyer;
+    private Organization seller;
+    private Category category;
+    private Product lamp;
+    private Product chair;
+
+    @BeforeEach
+    void setUp() {
+        current = mock(CurrentUserService.class);
+        inbox = new NotificationInbox(jdbc, current, em);
+        buyer = newUser();
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        seller = Organization.builder().name("Shtëpia " + suffix).slug("shtepia-" + suffix)
+                .status(OrganizationStatus.ACTIVE).build();
+        em.persist(seller);
+        category = Category.builder().name("Shtëpi " + suffix).status(CategoryStatus.ACTIVE)
+                .kind(CategoryKind.GENERAL).build();
+        em.persist(category);
+        lamp = product("Llambë tavoline", ProductStatus.ACTIVE);
+        chair = product("Karrige druri", ProductStatus.ACTIVE);
+        em.flush();
+        when(current.requireCurrentUser()).thenReturn(buyer);
+        when(current.hasPlatformAdminAccess(buyer)).thenReturn(false);
+    }
+
+    @AfterEach
+    void tearDown() {
+        SecurityContextHolder.clearContext();
+    }
+
+    // ------------------------------------------------------------------ PUT /api/cart/reminder
+
+    @Test
+    void putStoresTheCartKeepsRemindedAtAndDeletesOnZero() throws Exception {
+        putReminder("{\"itemCount\":2,\"productId\":" + lamp.getId() + "}").andExpect(status().isNoContent());
+        Map<String, Object> row = row();
+        assertEquals(2, ((Number) row.get("item_count")).intValue());
+        assertEquals(lamp.getId(), ((Number) row.get("product_id")).longValue());
+        assertNull(row.get("reminded_at"));
+        assertEquals(0L, jdbc.queryForObject(
+                "SELECT COUNT(*) FROM cart_reminders WHERE user_id=? AND ABS(TIMESTAMPDIFF(SECOND,updated_at,UTC_TIMESTAMP(6)))>60",
+                Long.class, buyer.getId()), "updated_at is now (UTC)");
+
+        // An earlier reminder is kept when the cart changes; updated_at moves to now.
+        jdbc.update("UPDATE cart_reminders SET updated_at=DATE_SUB(UTC_TIMESTAMP(6),INTERVAL 3 DAY),"
+                + "reminded_at=DATE_SUB(UTC_TIMESTAMP(6),INTERVAL 2 DAY) WHERE user_id=?", buyer.getId());
+        Object reminded = row().get("reminded_at");
+        assertNotNull(reminded);
+        putReminder("{\"itemCount\":3,\"productId\":null}").andExpect(status().isNoContent());
+        row = row();
+        assertEquals(3, ((Number) row.get("item_count")).intValue());
+        assertNull(row.get("product_id"));
+        assertEquals(reminded, row.get("reminded_at"));
+        assertEquals(1L, jdbc.queryForObject(
+                "SELECT COUNT(*) FROM cart_reminders WHERE user_id=? AND updated_at>DATE_SUB(UTC_TIMESTAMP(6),INTERVAL 1 MINUTE)",
+                Long.class, buyer.getId()));
+
+        putReminder("{\"itemCount\":0}").andExpect(status().isNoContent());
+        assertEquals(0, rows());
+        // Nothing to delete is fine too.
+        putReminder("{\"itemCount\":0,\"productId\":" + lamp.getId() + "}").andExpect(status().isNoContent());
+        assertEquals(0, rows());
+    }
+
+    @Test
+    void putStoresNoProductForAnUnknownOrUnlistedOne() throws Exception {
+        putReminder("{\"itemCount\":1,\"productId\":987654321987}").andExpect(status().isNoContent());
+        assertEquals(1, ((Number) row().get("item_count")).intValue());
+        assertNull(row().get("product_id"));
+
+        putReminder("{\"itemCount\":1,\"productId\":-5}").andExpect(status().isNoContent());
+        assertNull(row().get("product_id"));
+
+        Product hidden = product("E fshehur", ProductStatus.INACTIVE);
+        em.flush();
+        putReminder("{\"itemCount\":4,\"productId\":" + hidden.getId() + "}").andExpect(status().isNoContent());
+        assertEquals(4, ((Number) row().get("item_count")).intValue());
+        assertNull(row().get("product_id"));
+
+        putReminder("{\"itemCount\":999,\"productId\":" + chair.getId() + "}").andExpect(status().isNoContent());
+        assertEquals(999, ((Number) row().get("item_count")).intValue());
+        assertEquals(chair.getId(), ((Number) row().get("product_id")).longValue());
+    }
+
+    @Test
+    void putValidatesTheBodyAndNeedsASignedInUser() throws Exception {
+        putReminder("{\"itemCount\":-1}").andExpect(status().isBadRequest());
+        putReminder("{\"itemCount\":1000}").andExpect(status().isBadRequest());
+        putReminder("{\"productId\":" + lamp.getId() + "}").andExpect(status().isBadRequest());
+        putReminder("{\"itemCount\":\"shumë\"}").andExpect(status().isBadRequest());
+        assertEquals(0, rows());
+
+        mockMvc.perform(put("/api/cart/reminder").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"itemCount\":2}")).andExpect(status().isUnauthorized());
+    }
+
+    // ------------------------------------------------------------------ job
+
+    @Test
+    void jobRemindsOnlyAfterTheWaitAndOnlyOnce() {
+        reminders.cartChanged(buyer.getId(), 2, lamp.getId());
+        job.runOnce();
+        assertEquals(0, notices(), "a cart that just changed is left alone");
+
+        age(19, null);
+        job.runOnce();
+        assertEquals(0, notices(), "not before after-hours (20)");
+
+        age(21, null);
+        assertTrue(job.runOnce() >= 1);
+        assertEquals(1, notices());
+        assertNotNull(row().get("reminded_at"));
+
+        NotificationInbox.Notice notice = inbox.list("all", 0).items().stream()
+                .filter(n -> n.kind().equals("CART_REMINDER")).findFirst().orElseThrow();
+        assertEquals("BUYER", notice.category());
+        assertEquals("CART", notice.targetType());
+        assertEquals(lamp.getId(), notice.targetId());
+        assertEquals("Llambë tavoline", notice.label());
+        assertEquals(2, notice.quantity());
+        assertFalse(notice.read());
+        assertEquals(1L, jdbc.queryForObject("SELECT COUNT(*) FROM push_outbox WHERE notification_id=?",
+                Long.class, notice.id()));
+        assertEquals(1, inbox.list("unread", 0).unread());
+
+        Map<String, Object> detail = inbox.open(notice.id());
+        assertEquals("Llambë tavoline", detail.get("name"));
+        assertEquals(2, detail.get("count"));
+        assertEquals(lamp.getId(), detail.get("productId"));
+
+        // Same cart: never a second notice, however long it stays.
+        job.runOnce();
+        age(24 * 10, 24 * 9);
+        job.runOnce();
+        assertEquals(1, notices());
+
+        // Another account never sees it.
+        User other = newUser();
+        when(current.requireCurrentUser()).thenReturn(other);
+        when(current.hasPlatformAdminAccess(other)).thenReturn(false);
+        assertTrue(inbox.list("all", 0).items().isEmpty());
+    }
+
+    @Test
+    void jobRemindsAgainOnlyAfterACartChangeAndTheMinimumDays() {
+        reminders.cartChanged(buyer.getId(), 1, lamp.getId());
+        age(21, null);
+        job.runOnce();
+        assertEquals(1, notices());
+
+        // The cart changed after the reminder, but the last reminder is only 2 days old.
+        age(21, 24 * 2);
+        job.runOnce();
+        assertEquals(1, notices(), "min-days-between (7) not reached");
+
+        // 8 days since the reminder, but the cart did not change after it.
+        age(24 * 9, 24 * 8);
+        job.runOnce();
+        assertEquals(1, notices(), "no cart change since the last reminder");
+
+        // Changed after the reminder and 8 days passed: a second notice.
+        age(21, 24 * 8);
+        job.runOnce();
+        assertEquals(2, notices());
+        assertEquals(1L, jdbc.queryForObject(
+                "SELECT COUNT(*) FROM cart_reminders WHERE user_id=? AND reminded_at>DATE_SUB(UTC_TIMESTAMP(6),INTERVAL 1 MINUTE)",
+                Long.class, buyer.getId()));
+        job.runOnce();
+        assertEquals(2, notices());
+    }
+
+    @Test
+    void jobSkipsOldCartsAndAccountsThatAreNotActive() {
+        reminders.cartChanged(buyer.getId(), 1, lamp.getId());
+        age(24 * 15, null);
+        job.runOnce();
+        assertEquals(0, notices(), "carts untouched for more than 14 days are left alone");
+
+        age(21, null);
+        buyer.setStatus(UserStatus.BANNED);
+        em.flush();
+        job.runOnce();
+        assertEquals(0, notices(), "a disabled account gets nothing");
+        assertNull(row().get("reminded_at"));
+
+        buyer.setStatus(UserStatus.ACTIVE);
+        em.flush();
+        job.runOnce();
+        assertEquals(1, notices());
+    }
+
+    @Test
+    void noticeWithoutAListedProductOnlyPointsAtTheCart() {
+        reminders.cartChanged(buyer.getId(), 3, lamp.getId());
+        lamp.setStatus(ProductStatus.INACTIVE);
+        em.flush();
+        age(21, null);
+        job.runOnce();
+
+        NotificationInbox.Notice notice = inbox.list("all", 0).items().stream()
+                .filter(n -> n.kind().equals("CART_REMINDER")).findFirst().orElseThrow();
+        assertEquals(0L, notice.targetId());
+        assertEquals("", notice.label());
+        assertEquals(3, notice.quantity());
+        assertEquals(0L, inbox.open(notice.id()).get("productId"));
+    }
+
+    @Test
+    void pushFollowsTheOffersPreferenceLikeSavedSearchAlerts() throws Exception {
+        jdbc.update("UPDATE push_outbox SET state='DONE' WHERE state='PENDING'");
+        FirebasePushSender sender = mock(FirebasePushSender.class);
+        when(sender.ready()).thenReturn(true);
+        PushDispatcher dispatcher = new PushDispatcher(jdbc, sender, new PushPreferences(jdbc, current, sender), transactions);
+        jdbc.update("INSERT INTO push_preferences(user_id,enabled,offers_enabled) VALUES(?,TRUE,FALSE)", buyer.getId());
+        jdbc.update("INSERT INTO push_devices(installation_id,secret_hash,user_id,token,token_hash,binding_version,binding_tag,enabled,last_seen) "
+                        + "VALUES(?,?,?,?,?,1,?,TRUE,UTC_TIMESTAMP(6))",
+                UUID.randomUUID().toString(), "a".repeat(64), buyer.getId(), "cart-token",
+                PushRules.hash("cart-token"), UUID.randomUUID().toString());
+
+        reminders.cartChanged(buyer.getId(), 1, lamp.getId());
+        age(21, null);
+        job.runOnce();
+        dispatcher.dispatch();
+        verify(sender, never()).send(any(), any());
+        assertEquals(1, notices(), "the in-app notice is written either way");
+
+        // Offers on: the next reminder is pushed.
+        jdbc.update("UPDATE push_preferences SET offers_enabled=TRUE WHERE user_id=?", buyer.getId());
+        age(21, 24 * 8);
+        job.runOnce();
+        dispatcher.dispatch();
+        verify(sender).send(eq("cart-token"), argThat(data -> "CART_REMINDER".equals(data.get("kind"))));
+    }
+
+    // ------------------------------------------------------------------ server cart (Android)
+
+    @Test
+    void serverCartWritesTheReminderOnEveryChange() {
+        signIn();
+        CartResponse cart = cartService.addToCart(AddToCartRequest.builder().productId(lamp.getId()).quantity(1).build());
+        assertEquals(1, ((Number) row().get("item_count")).intValue());
+        assertEquals(lamp.getId(), ((Number) row().get("product_id")).longValue());
+        long lampLine = cart.getItems().get(0).getId();
+
+        cartService.addToCart(AddToCartRequest.builder().productId(chair.getId()).quantity(2).build());
+        assertEquals(2, ((Number) row().get("item_count")).intValue(), "lines, not pieces");
+        assertEquals(lamp.getId(), ((Number) row().get("product_id")).longValue(), "the first line");
+
+        // A quantity change counts as a cart change: updated_at moves to now, reminded_at stays.
+        jdbc.update("UPDATE cart_reminders SET updated_at=DATE_SUB(UTC_TIMESTAMP(6),INTERVAL 3 DAY),"
+                + "reminded_at=DATE_SUB(UTC_TIMESTAMP(6),INTERVAL 2 DAY) WHERE user_id=?", buyer.getId());
+        UpdateCartItemRequest update = new UpdateCartItemRequest();
+        update.setQuantity(3);
+        cartService.updateItem(lampLine, update);
+        assertEquals(2, ((Number) row().get("item_count")).intValue());
+        assertNotNull(row().get("reminded_at"));
+        assertEquals(1L, jdbc.queryForObject(
+                "SELECT COUNT(*) FROM cart_reminders WHERE user_id=? AND updated_at>DATE_SUB(UTC_TIMESTAMP(6),INTERVAL 1 MINUTE)",
+                Long.class, buyer.getId()));
+
+        cartService.removeItem(lampLine);
+        assertEquals(1, ((Number) row().get("item_count")).intValue());
+        assertEquals(chair.getId(), ((Number) row().get("product_id")).longValue());
+
+        cartService.clearCart();
+        assertEquals(0, rows());
+    }
+
+    @Test
+    void removingTheLastLineOfTheServerCartDeletesTheReminder() {
+        signIn();
+        CartResponse cart = cartService.addToCart(AddToCartRequest.builder().productId(lamp.getId()).quantity(1).build());
+        assertEquals(1, rows());
+        cartService.removeItem(cart.getItems().get(0).getId());
+        assertEquals(0, rows());
+    }
+
+    // ------------------------------------------------------------------ orders
+
+    @Test
+    void checkoutDeletesTheReminderSoTheJobSendsNothing() {
+        signIn();
+        reminders.cartChanged(buyer.getId(), 1, lamp.getId());
+        age(21, null);
+
+        checkoutService.checkout(orderRequest());
+
+        assertEquals(0, rows());
+        job.runOnce();
+        assertEquals(0, notices(), "no reminder after an order");
+    }
+
+    @Test
+    void checkoutWithAnotherPaymentMethodDeletesTheReminderToo() {
+        // PayPal and POK (card) checkouts create their orders through this same call.
+        signIn();
+        reminders.cartChanged(buyer.getId(), 2, lamp.getId());
+        age(21, null);
+
+        checkoutService.checkout(orderRequest(), PaymentMethod.PAYPAL);
+
+        assertEquals(0, rows());
+        job.runOnce();
+        assertEquals(0, notices());
+    }
+
+    @Test
+    void directOrderDeletesTheReminder() {
+        signIn();
+        reminders.cartChanged(buyer.getId(), 1, lamp.getId());
+        age(21, null);
+
+        orderService.createOrder(orderRequest());
+
+        assertEquals(0, rows());
+        job.runOnce();
+        assertEquals(0, notices());
+    }
+
+    @Test
+    void aFailedCheckoutKeepsTheReminder() {
+        signIn();
+        reminders.cartChanged(buyer.getId(), 1, lamp.getId());
+        CreateOrderRequest tooMany = orderRequest();
+        tooMany.getItems().get(0).setQuantity(500);
+
+        assertThrows(RuntimeException.class, () -> checkoutService.checkout(tooMany));
+        assertEquals(1, rows());
+    }
+
+    // ------------------------------------------------------------------ helpers
+
+    private org.springframework.test.web.servlet.ResultActions putReminder(String body) throws Exception {
+        return mockMvc.perform(put("/api/cart/reminder").with(user(buyer.getEmail()).roles("USER"))
+                .contentType(MediaType.APPLICATION_JSON).content(body));
+    }
+
+    private void signIn() {
+        SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
+                buyer.getEmail(), null, AuthorityUtils.createAuthorityList("ROLE_USER")));
+    }
+
+    private CreateOrderRequest orderRequest() {
+        return CreateOrderRequest.builder().shippingName("Ana Buyer").shippingEmail(buyer.getEmail())
+                .shippingPhone("+355690000000").shippingAddress("Rruga e Durrësit 1, Tiranë")
+                .items(new java.util.ArrayList<>(List.of(
+                        CreateOrderItemRequest.builder().productId(lamp.getId()).quantity(1).build())))
+                .build();
+    }
+
+    /** Moves the cart change (and optionally the last reminder) into the past, in hours. */
+    private void age(int updatedHoursAgo, Integer remindedHoursAgo) {
+        jdbc.update("UPDATE cart_reminders SET updated_at=DATE_SUB(UTC_TIMESTAMP(6),INTERVAL ? HOUR) WHERE user_id=?",
+                updatedHoursAgo, buyer.getId());
+        if (remindedHoursAgo != null) {
+            jdbc.update("UPDATE cart_reminders SET reminded_at=DATE_SUB(UTC_TIMESTAMP(6),INTERVAL ? HOUR) WHERE user_id=?",
+                    remindedHoursAgo, buyer.getId());
+        }
+    }
+
+    private int rows() {
+        return jdbc.queryForObject("SELECT COUNT(*) FROM cart_reminders WHERE user_id=?", Integer.class, buyer.getId());
+    }
+
+    private Map<String, Object> row() {
+        return jdbc.queryForMap("SELECT * FROM cart_reminders WHERE user_id=?", buyer.getId());
+    }
+
+    private int notices() {
+        return jdbc.queryForObject(
+                "SELECT COUNT(*) FROM notification_inbox WHERE recipient_id=? AND kind='CART_REMINDER'",
+                Integer.class, buyer.getId());
+    }
+
+    private Role role(String name) {
+        return em.createQuery("select r from Role r where r.name=:n", Role.class)
+                .setParameter("n", name).getResultList().stream().findFirst().orElseGet(() -> {
+                    Role r = Role.builder().name(name).build();
+                    em.persist(r);
+                    return r;
+                });
+    }
+
+    private User newUser() {
+        String id = "cr" + UUID.randomUUID().toString().replace("-", "").substring(0, 20);
+        User u = User.builder().role(role("USER")).username(id).email(id + "@example.test")
+                .firstName("Blerës").passwordHash("unused").emailVerified(true).status(UserStatus.ACTIVE).build();
+        em.persist(u);
+        return u;
+    }
+
+    private Product product(String name, ProductStatus status) {
+        Product p = Product.builder().organization(seller).category(category).name(name)
+                .price(new BigDecimal("25.00")).stock(10).status(status).build();
+        em.persist(p);
+        return p;
+    }
+}

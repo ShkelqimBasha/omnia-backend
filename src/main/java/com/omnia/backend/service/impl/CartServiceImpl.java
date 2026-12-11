@@ -30,6 +30,10 @@ public class CartServiceImpl implements CartService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private ProductActivityCounter activityCounter;
 
+    /** Optional so the unit tests can build the service from its repositories only. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private CartReminders cartReminders;
+
     private final CartRepository cartRepository;
     private final CartItemRepository cartItemRepository;
     private final ProductRepository productRepository;
@@ -112,6 +116,7 @@ public class CartServiceImpl implements CartService {
         }
 
         List<CartItem> items = cartItemRepository.findByCartId(cart.getId());
+        remember(user, items);
         return CartMapper.toResponse(cart, items);
     }
 
@@ -141,6 +146,7 @@ public class CartServiceImpl implements CartService {
         cartItemRepository.save(item);
 
         List<CartItem> items = cartItemRepository.findByCartId(cart.getId());
+        remember(user, items);
         return CartMapper.toResponse(cart, items);
     }
 
@@ -158,6 +164,10 @@ public class CartServiceImpl implements CartService {
         }
 
         cartItemRepository.delete(item);
+        if (cartReminders != null) {
+            cartItemRepository.flush();
+            remember(user, cartItemRepository.findByCartId(cart.getId()));
+        }
     }
 
     @Override
@@ -167,6 +177,22 @@ public class CartServiceImpl implements CartService {
         Cart cart = getOrCreateCart(user);
 
         cartItemRepository.deleteByCartId(cart.getId());
+        if (cartReminders != null) {
+            cartReminders.clear(user.getId());
+        }
+    }
+
+    /** Keeps the cart reminder in step with the server cart: number of lines and the first line's product. */
+    private void remember(User user, List<CartItem> items) {
+        if (cartReminders == null) {
+            return;
+        }
+        CartItem first = items.stream()
+                .filter(item -> item.getId() != null)
+                .min(java.util.Comparator.comparing(CartItem::getId))
+                .orElse(items.isEmpty() ? null : items.get(0));
+        Long productId = first == null || first.getProduct() == null ? null : first.getProduct().getId();
+        cartReminders.cartChanged(user.getId(), items.size(), productId);
     }
 
     private Cart getOrCreateCart(User user) {

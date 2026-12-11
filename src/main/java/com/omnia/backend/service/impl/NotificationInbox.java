@@ -23,6 +23,8 @@ public class NotificationInbox {
   // Buyer notices: a price drop of a product that is still listed, and alerts of the recipient's own saved search.
   +" OR (n.category='BUYER' AND n.target_type='PRODUCT' AND EXISTS (SELECT 1 FROM products p WHERE p.id=n.target_id AND p.status='ACTIVE'))"
   +" OR (n.category='BUYER' AND n.target_type='SEARCH' AND EXISTS (SELECT 1 FROM saved_searches s WHERE s.id=n.target_id AND s.user_id=n.recipient_id))"
+  // Cart reminders: the recipient's own cart, nothing else to check.
+  +" OR (n.category='BUYER' AND n.target_type='CART')"
   // Chats: the buyer, the company's managers, or a platform admin (Omnia reads and writes any chat; SUPPORT chats have no company).
   +" OR (n.target_type='CHAT' AND EXISTS (SELECT 1 FROM chat_conversations c WHERE c.id=n.target_id AND c.organization_id<=>n.organization_id AND (c.buyer_id=? OR ?=1 OR "+MANAGER+")))"
   +" OR (n.target_type='CAMPAIGN' AND EXISTS (SELECT 1 FROM push_campaigns c WHERE c.id=n.target_id))"
@@ -63,6 +65,7 @@ public class NotificationInbox {
    case "USER" -> {User u=em.find(User.class,n.targetId());if(u==null)throw new ResourceNotFoundException("User unavailable");detail.put("name",safe(u.getFirstName())+" "+safe(u.getLastName()));detail.put("username",u.getUsername());detail.put("email",u.getEmail());detail.put("status",u.getStatus().name());}
    case "COMPANY" -> {Organization o=em.find(Organization.class,n.targetId());if(o==null)throw new ResourceNotFoundException("Company unavailable");detail.put("name",o.getName());detail.put("slug",o.getSlug());detail.put("description",safe(o.getDescription()));detail.put("status",o.getStatus().name());}
    case "SEARCH" -> {SavedSearch s=em.find(SavedSearch.class,n.targetId());if(s==null)throw new ResourceNotFoundException("Saved search unavailable");detail.put("name",s.getName());detail.put("filters",s.getFilters());detail.put("count",n.quantity()==null?0:n.quantity());}
+   case "CART" -> {detail.put("name",n.label());detail.put("count",n.quantity()==null?0:n.quantity());detail.put("productId",n.targetId());}
    case "CHAT" -> {var chat=jdbc.queryForList("SELECT c.id,COALESCE(c.product_id,0) AS product_id,c.product_name,COALESCE(g.name,'Omnia') AS organization_name FROM chat_conversations c LEFT JOIN organizations g ON g.id=c.organization_id WHERE c.id=?",n.targetId());if(chat.isEmpty())throw new ResourceNotFoundException("Conversation unavailable");var c=chat.get(0);
     detail.put("conversationId",c.get("id"));detail.put("productId",c.get("product_id"));detail.put("name",c.get("product_name"));detail.put("organization",c.get("organization_name"));}
    case "CAMPAIGN" -> {var found=jdbc.queryForList("SELECT title,body,link_path FROM push_campaigns WHERE id=?",n.targetId());if(found.isEmpty())throw new ResourceNotFoundException("Campaign unavailable");var c=found.get(0);detail.put("name",c.get("title"));detail.put("body",c.get("body"));detail.put("link",c.get("link_path")==null?"":c.get("link_path"));}

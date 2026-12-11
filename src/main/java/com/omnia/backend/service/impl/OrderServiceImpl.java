@@ -49,6 +49,9 @@ public class OrderServiceImpl implements OrderService {
     @org.springframework.beans.factory.annotation.Autowired
     private NotificationWriter notificationWriter;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private CartReminders cartReminders;
+
 
     private final OrderRepository orderRepository;
     private final OrderStatusHistoryRepository
@@ -267,6 +270,7 @@ public class OrderServiceImpl implements OrderService {
         publishOrderStatusChangedEvent(
                 finalOrder
         );
+        if (cartReminders != null) cartReminders.clear(user.getId());
 
         return OrderMapper.toResponse(
                 finalOrder,

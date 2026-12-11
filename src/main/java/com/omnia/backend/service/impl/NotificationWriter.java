@@ -54,6 +54,12 @@ public class NotificationWriter {
  /** New products match a saved search: one notice per search and newest product, with the number of new matches. */
  public boolean savedSearch(long user,long searchId,String name,long newestProductId,int count){
   em.flush();return buyer(user,"search:"+searchId+":"+newestProductId,"SAVED_SEARCH","SEARCH",searchId,name,null,null,count);}
+ /**
+  * "Ke lënë diçka në shportë": one notice per buyer and cart state ({@code cartStamp} = when the cart last changed).
+  * Target CART; the id is one product of the cart (0 when unknown), the label its name, the quantity the number of lines.
+  */
+ public boolean cartReminder(long user,long productId,String productName,int itemCount,String cartStamp){
+  em.flush();return buyer(user,"cart:"+user+":"+cartStamp,"CART_REMINDER","CART",productId,productName,null,null,itemCount);}
  /** A favourited product got cheaper: notify everyone who has it in favourites. Returns the number of notices written. */
  public int priceDrop(Product p,java.math.BigDecimal before,java.math.BigDecimal after){
   if(p==null||p.getId()==null||before==null||after==null||after.compareTo(before)>=0)return 0;

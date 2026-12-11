@@ -3,6 +3,7 @@ package com.omnia.backend.service.impl;
 import com.omnia.backend.repository.OrganizationRepository;
 import com.omnia.backend.repository.OrganizationVerificationRepository;
 import com.omnia.backend.repository.ProductImageRepository;
+import com.omnia.backend.repository.ReviewImageRepository;
 import com.omnia.backend.service.interfaces.PublicCatalogMediaService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -17,11 +18,15 @@ public class PublicCatalogMediaServiceImpl
 
     private final OrganizationVerificationRepository verificationRepository;
 
+    private final ReviewImageRepository reviewImageRepository;
+
     public PublicCatalogMediaServiceImpl(
             ProductImageRepository productImageRepository,
             OrganizationRepository organizationRepository,
-            OrganizationVerificationRepository verificationRepository
+            OrganizationVerificationRepository verificationRepository,
+            ReviewImageRepository reviewImageRepository
     ) {
+        this.reviewImageRepository = reviewImageRepository;
         this.productImageRepository = productImageRepository;
         this.organizationRepository = organizationRepository;
         this.verificationRepository = verificationRepository;
@@ -41,7 +46,10 @@ public class PublicCatalogMediaServiceImpl
         return productImageRepository
                 .existsForActiveProductByUploadedFileId(fileId)
                 || organizationRepository
-                .existsActiveByLogoFileId(fileId);
+                .existsActiveByLogoFileId(fileId)
+                // A review photo is public only while the review is visible.
+                || reviewImageRepository
+                .existsForVisibleReviewByUploadedFileId(fileId);
     }
 
     @Override

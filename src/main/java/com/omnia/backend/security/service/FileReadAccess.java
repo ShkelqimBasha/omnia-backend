@@ -10,6 +10,11 @@ import org.springframework.transaction.annotation.Transactional;
  * Allowed: platform admins, the uploader, any product photo, any company logo, and an
  * avatar to its owner or to people in the same company. Everything else (other people's
  * avatars, files never attached) answers 404, so ids cannot be walked.
+ *
+ * A review photo has no rule of its own here: while its review is visible on an ACTIVE
+ * product it is public catalog media (PublicCatalogMediaService) and never reaches this
+ * check; once the review is hidden or the product is not ACTIVE, only its author (the
+ * uploader) and platform admins pass, everyone else gets 404.
  */
 @Component
 public class FileReadAccess {

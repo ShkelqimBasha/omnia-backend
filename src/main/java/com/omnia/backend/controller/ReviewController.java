@@ -84,6 +84,31 @@ public class ReviewController {
         return ResponseEntity.noContent().build();
     }
 
+    /** The author adds a photo (multipart part "file") to their review; at most 3. */
+    @PostMapping(
+            value = "/{reviewId}/images",
+            consumes = org.springframework.http.MediaType.MULTIPART_FORM_DATA_VALUE
+    )
+    public ResponseEntity<ReviewResponse> addReviewImage(
+            @PathVariable Long reviewId,
+            @RequestPart("file") org.springframework.web.multipart.MultipartFile file
+    ) {
+        return ResponseEntity.ok(
+                reviewService.addReviewImage(reviewId, file)
+        );
+    }
+
+    /** The author or a super administrator removes a photo of the review. */
+    @DeleteMapping("/{reviewId}/images/{imageId}")
+    public ResponseEntity<ReviewResponse> deleteReviewImage(
+            @PathVariable Long reviewId,
+            @PathVariable Long imageId
+    ) {
+        return ResponseEntity.ok(
+                reviewService.deleteReviewImage(reviewId, imageId)
+        );
+    }
+
     @GetMapping("/admin")
     @PreAuthorize("hasRole('SUPER_ADMIN')")
     public ResponseEntity<List<ReviewResponse>>

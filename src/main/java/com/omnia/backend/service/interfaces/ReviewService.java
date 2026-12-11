@@ -32,6 +32,21 @@ public interface ReviewService {
 
     void deleteReview(Long reviewId);
 
+    /** Photos per review. */
+    int MAX_REVIEW_IMAGES = 3;
+
+    /** The author adds a photo to their review; at most {@link #MAX_REVIEW_IMAGES}. */
+    ReviewResponse addReviewImage(
+            Long reviewId,
+            org.springframework.web.multipart.MultipartFile file
+    );
+
+    /** The author or a super administrator removes a photo; its stored file is deleted. */
+    ReviewResponse deleteReviewImage(
+            Long reviewId,
+            Long imageId
+    );
+
     List<ReviewResponse> getAllReviewsForAdmin();
 
     void deleteReviewForAdmin(Long reviewId);

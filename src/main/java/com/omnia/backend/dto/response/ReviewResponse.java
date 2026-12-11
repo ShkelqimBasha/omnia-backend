@@ -32,4 +32,8 @@
         private LocalDateTime repliedAt;
         private String productImageUrl;
         private boolean verifiedPurchase;
+
+        /* Photos of the review in order; empty when there are none. */
+        @Builder.Default
+        private java.util.List<ReviewImageResponse> images = new java.util.ArrayList<>();
     }

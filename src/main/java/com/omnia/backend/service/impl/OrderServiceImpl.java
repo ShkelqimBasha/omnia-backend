@@ -187,7 +187,7 @@ public class OrderServiceImpl implements OrderService {
                     .variantInfo(size == null ? null
                             : com.omnia.backend.catalog.ProductSizes.orderInfo(
                                     com.omnia.backend.catalog.ListingRules.kindOf(product),
-                                    size.getVariantValue()))
+                                    size))
                     .unitPrice(unitPrice)
                     .quantity(itemRequest.getQuantity())
                     .subtotal(subtotal)

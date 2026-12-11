@@ -263,6 +263,22 @@ public class ProductImageServiceImpl
         boolean wasCover =
                 Boolean.TRUE.equals(image.getIsPrimary());
 
+        /*
+         * A colour that shows this photo loses it. The foreign key would do
+         * the same (ON DELETE SET NULL), but the colour may already be loaded
+         * in this transaction and must not keep pointing at a deleted photo.
+         */
+        java.util.List<com.omnia.backend.entity.ProductColor> colors =
+                image.getProduct().getColors();
+        if (colors != null) {
+            for (com.omnia.backend.entity.ProductColor color : colors) {
+                if (color.getImage() != null
+                        && java.util.Objects.equals(color.getImage().getId(), image.getId())) {
+                    color.setImage(null);
+                }
+            }
+        }
+
         imageRepository.delete(image);
         imageRepository.flush();
 

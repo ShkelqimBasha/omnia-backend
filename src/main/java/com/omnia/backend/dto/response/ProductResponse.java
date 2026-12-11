@@ -75,7 +75,14 @@ public class ProductResponse {
     private String sellerPhone;
     private String sellerEmail;
 
-    /** Clothing and shoes: the sizes in display order, each with its own stock; [] otherwise. */
+    /** Clothing and shoes: the colours in display order; [] when the product has none. */
+    @Builder.Default
+    private java.util.List<ColorView> colors = java.util.List.of();
+
+    /**
+     * Clothing and shoes: the sizes, each with its own stock; [] otherwise. With
+     * colours there is one entry per (colour, size), by colour and then size order.
+     */
     @Builder.Default
     private java.util.List<SizeView> sizes = java.util.List.of();
 
@@ -97,8 +104,26 @@ public class ProductResponse {
         /** product_variants.id, sent back as variantId in the cart and checkout. */
         private Long id;
         private String value;
+        /** "Rozë · M" when the entry has a colour, else the plain size label; older apps show it as is. */
         private String label;
+        /** The plain size label: "M", "3XL", "42.5". */
+        private String sizeLabel;
+        /** Name of the entry's colour (one of the product's colors); null without colours. */
+        private String color;
         private Integer stock;
+    }
+
+    @Getter
+    @Setter
+    @NoArgsConstructor
+    @AllArgsConstructor
+    @Builder
+    public static class ColorView {
+        private String name;
+        /** "#rrggbb". */
+        private String hex;
+        /** The photo that shows the colour, same text as its entry in imageUrls; null when none is linked. */
+        private String imageUrl;
     }
 
     @Getter

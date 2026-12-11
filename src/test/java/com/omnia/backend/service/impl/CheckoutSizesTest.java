@@ -133,6 +133,22 @@ class CheckoutSizesTest {
     }
 
     @Test
+    void theOrderLineOfASizeWithAColourNamesBoth() {
+        m.setColor("Rozë");
+
+        CheckoutResponse response = checkoutService.checkout(request(item(10L, 101L, 1), item(10L, 102L, 1)));
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<OrderItem>> lines = ArgumentCaptor.forClass(List.class);
+        verify(orderItemRepository).saveAll(lines.capture());
+        assertEquals("Ngjyra: Rozë · Masa: M", lines.getValue().get(0).getVariantInfo());
+        assertEquals(101L, lines.getValue().get(0).getVariantId());
+        assertEquals("Masa: 3XL", lines.getValue().get(1).getVariantInfo(), "without a colour as before");
+        assertEquals("Ngjyra: Rozë · Masa: M", response.getOrders().get(0).getItems().get(0).getVariantInfo());
+        assertEquals(2, m.getStock());
+    }
+
+    @Test
     void missingSizeIsRefused() {
         assertThrows(IllegalArgumentException.class,
                 () -> checkoutService.checkout(request(item(10L, null, 1))));

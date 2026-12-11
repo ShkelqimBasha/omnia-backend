@@ -28,6 +28,11 @@ public class ProductVariant {
     @Column(name = "variant_value", nullable = false, length = 100)
     private String variantValue;
 
+    /** Colour name of a product with colours (see ProductColor); "" when the product has none. */
+    @Column(name = "color", nullable = false, length = 40)
+    @Builder.Default
+    private String color = "";
+
     @Column(name = "price_adjustment", precision = 10, scale = 2)
     private BigDecimal priceAdjustment;
 

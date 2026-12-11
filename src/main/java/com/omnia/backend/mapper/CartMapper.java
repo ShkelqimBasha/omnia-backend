@@ -23,7 +23,7 @@ public class CartMapper {
                 .productName(item.getProduct().getName())
                 .variantId(item.getVariantId())
                 .sizeLabel(size == null ? null
-                        : com.omnia.backend.catalog.ProductSizes.label(size.getVariantValue()))
+                        : com.omnia.backend.catalog.ProductSizes.label(size))
                 .availableStock(com.omnia.backend.catalog.SizeStock.available(item.getProduct(), size))
                 .quantity(item.getQuantity())
                 .price(item.getPrice())

@@ -53,9 +53,34 @@ public class ProductRequest {
      * list replaces the product's sizes; null leaves them unchanged.
      */
     @jakarta.validation.Valid
-    @jakarta.validation.constraints.Size(max = com.omnia.backend.catalog.ProductSizes.MAX_SIZES,
-            message = "At most 40 sizes per product")
+    @jakarta.validation.constraints.Size(
+            max = com.omnia.backend.catalog.ProductSizes.MAX_SIZES * com.omnia.backend.catalog.ProductSizes.MAX_COLORS,
+            message = "Too many sizes")
     private java.util.List<SizeRequest> sizes;
+
+    /*
+     * Clothing and shoes only: the colours, in display order. With colours
+     * every entry of "sizes" names its colour and "sizes" must be sent in the
+     * same request. On update null leaves the colours unchanged and an empty
+     * list removes them. The rules are in ProductSizes.normalizeColors.
+     */
+    private java.util.List<ColorRequest> colors;
+
+    @Getter
+    @Setter
+    @NoArgsConstructor
+    @AllArgsConstructor
+    @Builder
+    public static class ColorRequest {
+
+        private String name;
+
+        /** "#rrggbb". */
+        private String hex;
+
+        /** Optional: the product_images.id of this product's photo that shows the colour. Not on create. */
+        private Long imageId;
+    }
 
     @Getter
     @Setter
@@ -71,5 +96,8 @@ public class ProductRequest {
         @PositiveOrZero
         @jakarta.validation.constraints.Max(com.omnia.backend.catalog.ProductSizes.MAX_STOCK)
         private Integer stock;
+
+        /** Name of one of "colors" for a product with colours; absent otherwise. */
+        private String color;
     }
 }

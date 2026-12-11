@@ -32,6 +32,8 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -268,33 +270,124 @@ class CartReminderIntegrationTest extends AbstractIntegrationTest {
         assertEquals(0L, inbox.open(notice.id()).get("productId"));
     }
 
+    // ------------------------------------------------------------------ push: browsers only
+
     @Test
-    void cartReminderIsNeverPushedToAndroidDevicesEvenWithOffersOn() throws Exception {
-        // Every push_devices row is an Android FCM token (no platform is recorded), and the released app
-        // would show the push as an order update.
+    void deviceRegistrationRecordsThePlatform() throws Exception {
+        // The released Android app: exactly today's body, no platform.
+        String android = UUID.randomUUID().toString();
+        String androidTag = UUID.randomUUID().toString();
+        registerDevice(deviceBody(android, androidTag, "android-token", 1, null)).andExpect(status().isOk());
+        assertEquals("ANDROID", platformOf(android));
+        assertEquals(buyer.getId(), jdbc.queryForObject("SELECT user_id FROM push_devices WHERE installation_id=?", Long.class, android));
+        assertEquals("android-token", jdbc.queryForObject("SELECT token FROM push_devices WHERE installation_id=?", String.class, android));
+
+        // The web names itself (any case); a later registration without the field keeps WEB.
+        String web = UUID.randomUUID().toString();
+        String webTag = UUID.randomUUID().toString();
+        registerDevice(deviceBody(web, webTag, "web-token", 1, "\"web\"")).andExpect(status().isOk());
+        assertEquals("WEB", platformOf(web));
+        registerDevice(deviceBody(web, webTag, "web-token-2", 2, null)).andExpect(status().isOk());
+        assertEquals("WEB", platformOf(web));
+        assertEquals("web-token-2", jdbc.queryForObject("SELECT token FROM push_devices WHERE installation_id=?", String.class, web));
+
+        // null, blank and unknown values change nothing; an unknown JSON field is not refused.
+        registerDevice(deviceBody(web, webTag, "web-token-2", 3, "null")).andExpect(status().isOk());
+        registerDevice(deviceBody(web, webTag, "web-token-2", 4, "\"  \"")).andExpect(status().isOk());
+        registerDevice(deviceBody(web, webTag, "web-token-2", 5, "\"IOS\"")).andExpect(status().isOk());
+        assertEquals("WEB", platformOf(web));
+        registerDevice(deviceBody(android, androidTag, "android-token", 2, "\"WATCH\"").replace("{", "{\"appVersion\":\"1.13\","))
+                .andExpect(status().isOk());
+        assertEquals("ANDROID", platformOf(android));
+        assertEquals(2L, jdbc.queryForObject("SELECT binding_version FROM push_devices WHERE installation_id=?", Long.class, android));
+    }
+
+    @Test
+    void cartReminderIsPushedToBrowsersOnlyWhenOffersIsOn() throws Exception {
+        jdbc.update("UPDATE push_outbox SET state='DONE' WHERE state='PENDING'");
+        FirebasePushSender sender = mock(FirebasePushSender.class);
+        when(sender.ready()).thenReturn(true);
+        PushDispatcher dispatcher = new PushDispatcher(jdbc, sender, new PushPreferences(jdbc, current, sender), transactions);
+        jdbc.update("INSERT INTO push_preferences(user_id,enabled,offers_enabled,favorites_enabled) VALUES(?,TRUE,FALSE,TRUE)", buyer.getId());
+        String android = UUID.randomUUID().toString();
+        String web = UUID.randomUUID().toString();
+        registerDevice(deviceBody(android, UUID.randomUUID().toString(), "android-token", 1, null)).andExpect(status().isOk());
+        registerDevice(deviceBody(web, UUID.randomUUID().toString(), "web-token", 1, "\"WEB\"")).andExpect(status().isOk());
+
+        // Offers off: nobody gets it, the in-app notice is written either way.
+        reminders.cartChanged(buyer.getId(), 1, lamp.getId());
+        age(21, null);
+        job.runOnce();
+        assertEquals(1, notices());
+        long first = jdbc.queryForObject("SELECT MAX(id) FROM notification_inbox WHERE recipient_id=? AND kind='CART_REMINDER'",
+                Long.class, buyer.getId());
+        dispatcher.dispatch();
+        verify(sender, never()).send(any(), any());
+        assertEquals("DONE", jdbc.queryForObject("SELECT state FROM push_outbox WHERE notification_id=?", String.class, first));
+
+        // Offers on: the browser gets the next reminder, the Android device does not.
+        jdbc.update("UPDATE push_preferences SET offers_enabled=TRUE WHERE user_id=?", buyer.getId());
+        age(21, 24 * 8);
+        job.runOnce();
+        assertEquals(2, notices());
+        long second = jdbc.queryForObject("SELECT MAX(id) FROM notification_inbox WHERE recipient_id=? AND kind='CART_REMINDER'",
+                Long.class, buyer.getId());
+        dispatcher.dispatch();
+
+        verify(sender).send(eq("web-token"), argThat(data -> "CART_REMINDER".equals(data.get("kind"))
+                && String.valueOf(second).equals(data.get("noticeId"))));
+        verify(sender, never()).send(eq("android-token"), any());
+        assertEquals(1L, jdbc.queryForObject("SELECT COUNT(*) FROM push_deliveries WHERE notification_id=? AND installation_id=?",
+                Long.class, second, web));
+        assertEquals(0L, jdbc.queryForObject("SELECT COUNT(*) FROM push_deliveries WHERE notification_id=? AND installation_id=?",
+                Long.class, second, android));
+        assertEquals("DONE", jdbc.queryForObject("SELECT state FROM push_outbox WHERE notification_id=?", String.class, second));
+    }
+
+    @Test
+    void otherKindsStillReachAndroidAndWebDevices() throws Exception {
         jdbc.update("UPDATE push_outbox SET state='DONE' WHERE state='PENDING'");
         FirebasePushSender sender = mock(FirebasePushSender.class);
         when(sender.ready()).thenReturn(true);
         PushDispatcher dispatcher = new PushDispatcher(jdbc, sender, new PushPreferences(jdbc, current, sender), transactions);
         jdbc.update("INSERT INTO push_preferences(user_id,enabled,offers_enabled,favorites_enabled) VALUES(?,TRUE,TRUE,TRUE)", buyer.getId());
-        jdbc.update("INSERT INTO push_devices(installation_id,secret_hash,user_id,token,token_hash,binding_version,binding_tag,enabled,last_seen) "
-                        + "VALUES(?,?,?,?,?,1,?,TRUE,UTC_TIMESTAMP(6))",
-                UUID.randomUUID().toString(), "a".repeat(64), buyer.getId(), "android-token",
-                PushRules.hash("android-token"), UUID.randomUUID().toString());
-
-        reminders.cartChanged(buyer.getId(), 1, lamp.getId());
-        age(21, null);
-        job.runOnce();
-        assertEquals(1, notices(), "the in-app notice is written");
-        long notice = jdbc.queryForObject(
-                "SELECT id FROM notification_inbox WHERE recipient_id=? AND kind='CART_REMINDER'", Long.class, buyer.getId());
+        registerDevice(deviceBody(UUID.randomUUID().toString(), UUID.randomUUID().toString(), "android-token", 1, null)).andExpect(status().isOk());
+        registerDevice(deviceBody(UUID.randomUUID().toString(), UUID.randomUUID().toString(), "web-token", 1, "\"WEB\"")).andExpect(status().isOk());
+        String key = "price:test:" + UUID.randomUUID();
+        jdbc.update("INSERT INTO notification_inbox (recipient_id,event_key,kind,category,target_type,target_id,label,amount,previous_amount,created_at) "
+                + "VALUES (?,?,'PRICE_DROP','BUYER','PRODUCT',?,'Karrige druri',20.00,25.00,UTC_TIMESTAMP(6))", buyer.getId(), key, chair.getId());
+        jdbc.update("INSERT INTO push_outbox(notification_id,available_at) SELECT id,UTC_TIMESTAMP(6) FROM notification_inbox WHERE event_key=?", key);
 
         dispatcher.dispatch();
 
-        verify(sender, never()).send(any(), any());
-        assertEquals("DONE", jdbc.queryForObject("SELECT state FROM push_outbox WHERE notification_id=?", String.class, notice),
-                "the outbox row is closed, not retried");
-        assertEquals(0L, jdbc.queryForObject("SELECT COUNT(*) FROM push_deliveries WHERE notification_id=?", Long.class, notice));
+        verify(sender).send(eq("android-token"), argThat(data -> "PRICE_DROP".equals(data.get("kind"))));
+        verify(sender).send(eq("web-token"), argThat(data -> "PRICE_DROP".equals(data.get("kind"))));
+    }
+
+    @Test
+    void platformIsWebOrAndroidOrLeftAlone() {
+        assertEquals("WEB", PushDevices.platform(" web "));
+        assertEquals("ANDROID", PushDevices.platform("Android"));
+        assertNull(PushDevices.platform(null));
+        assertNull(PushDevices.platform(""));
+        assertNull(PushDevices.platform("ios"));
+        assertNull(new PushDevices.Registration("i", "s", "t", 1, "g", true).platform());
+    }
+
+    private org.springframework.test.web.servlet.ResultActions registerDevice(String body) throws Exception {
+        return mockMvc.perform(put("/api/push/devices").with(user(buyer.getEmail()).roles("USER"))
+                .contentType(MediaType.APPLICATION_JSON).content(body));
+    }
+
+    /** {@code platform} is raw JSON (e.g. {@code "\"WEB\""} or {@code "null"}); null leaves the field out. */
+    private String deviceBody(String installation, String tag, String token, long version, String platform) {
+        return "{\"installationId\":\"" + installation + "\",\"secret\":\"" + "b".repeat(64) + "\",\"token\":\"" + token
+                + "\",\"version\":" + version + ",\"tag\":\"" + tag + "\",\"enabled\":true"
+                + (platform == null ? "" : ",\"platform\":" + platform) + "}";
+    }
+
+    private String platformOf(String installation) {
+        return jdbc.queryForObject("SELECT platform FROM push_devices WHERE installation_id=?", String.class, installation);
     }
 
     // ------------------------------------------------------------------ X-Omnia-Features

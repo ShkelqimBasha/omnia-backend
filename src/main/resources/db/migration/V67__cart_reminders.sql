@@ -23,3 +23,11 @@ CREATE TABLE cart_reminders (
     CONSTRAINT chk_cart_reminder_count CHECK (item_count > 0),
     INDEX idx_cart_reminder_updated (updated_at)
 );
+
+/*
+ * Push devices record their platform, so a cart reminder is pushed to browsers only: the web sends
+ * "platform": "WEB" with PUT /api/push/devices, the Android app sends nothing. Existing rows (and
+ * browsers that have not registered again yet) count as ANDROID.
+ */
+ALTER TABLE push_devices
+    ADD COLUMN platform VARCHAR(10) NOT NULL DEFAULT 'ANDROID';

@@ -42,14 +42,26 @@ public class NotificationInbox {
  public record Page(List<Notice> items,long throughId,long unread,Long nextBefore){}
  private static final RowMapper<Notice> MAPPER=(r,i)->new Notice(r.getLong("id"),r.getString("kind"),r.getString("category"),r.getString("target_type"),r.getLong("target_id"),r.getObject("organization_id",Long.class),r.getString("label"),r.getString("status"),r.getBigDecimal("amount"),r.getBigDecimal("previous_amount"),r.getObject("quantity",Integer.class),r.getTimestamp("created_at").toLocalDateTime().toInstant(ZoneOffset.UTC).toString(),r.getTimestamp("read_at")!=null);
  private List<Object> actor(){User u=current.requireCurrentUser();if(u.getStatus()!=UserStatus.ACTIVE)throw new AccessDeniedException("Active account required");return visibleArgs(u.getId(),current.hasPlatformAdminAccess(u));}
+ /** Feature token (header X-Omnia-Features) of clients that know how to show a cart reminder. */
+ public static final String CART_FEATURE="cart-reminder";
+ /** True when the comma-separated feature list names {@code cart-reminder} (case-insensitive, trimmed). */
+ public static boolean showsCart(String features){if(features==null)return false;for(String token:features.split(","))if(token.trim().equalsIgnoreCase(CART_FEATURE))return true;return false;}
+ /** For clients that sent no feature list (e.g. the released Android app): cart reminders are left out. */
  @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
- public Page list(String filter,long before){
+ public Page list(String filter,long before){return list(filter,before,false);}
+ /**
+  * @param cart whether the client shows cart reminders (target CART). Without it they are neither listed nor counted
+  *             as unread and do not move the read-all watermark: an older app would show them as something else.
+  */
+ @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
+ public Page list(String filter,long before,boolean cart){
   if(!Set.of("all","unread","system").contains(filter)||before<0)throw new IllegalArgumentException("Invalid notification filter or cursor");
   var args=actor();String extra=filter.equals("unread")?" AND n.read_at IS NULL":filter.equals("system")?" AND n.category='SYSTEM'":"";
-  Long high=jdbc.queryForObject("SELECT COALESCE(MAX(n.id),0) FROM notification_inbox n WHERE "+VISIBLE,Long.class,args.toArray());
-  Long unread=jdbc.queryForObject("SELECT COUNT(*) FROM notification_inbox n WHERE "+VISIBLE+" AND n.read_at IS NULL",Long.class,args.toArray());
+  String known=cart?"":" AND n.target_type<>'CART'";
+  Long high=jdbc.queryForObject("SELECT COALESCE(MAX(n.id),0) FROM notification_inbox n WHERE "+VISIBLE+known,Long.class,args.toArray());
+  Long unread=jdbc.queryForObject("SELECT COUNT(*) FROM notification_inbox n WHERE "+VISIBLE+known+" AND n.read_at IS NULL",Long.class,args.toArray());
   if(before>0){extra+=" AND n.id<?";args.add(before);}
-  List<Notice> rows=jdbc.query("SELECT n.* FROM notification_inbox n WHERE "+VISIBLE+extra+" ORDER BY n.id DESC LIMIT 21",MAPPER,args.toArray());
+  List<Notice> rows=jdbc.query("SELECT n.* FROM notification_inbox n WHERE "+VISIBLE+known+extra+" ORDER BY n.id DESC LIMIT 21",MAPPER,args.toArray());
   boolean more=rows.size()>20;if(more)rows=new ArrayList<>(rows.subList(0,20));return new Page(List.copyOf(rows),high==null?0:high,unread==null?0:unread,more?rows.get(rows.size()-1).id():null);
  }
  @Transactional public void readAll(long throughId){if(throughId<=0)throw new IllegalArgumentException("Invalid notification watermark");var args=actor();args.add(throughId);

@@ -32,14 +32,14 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.argThat;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
@@ -174,7 +174,7 @@ class CartReminderIntegrationTest extends AbstractIntegrationTest {
         assertEquals(1, notices());
         assertNotNull(row().get("reminded_at"));
 
-        NotificationInbox.Notice notice = inbox.list("all", 0).items().stream()
+        NotificationInbox.Notice notice = inbox.list("all", 0, true).items().stream()
                 .filter(n -> n.kind().equals("CART_REMINDER")).findFirst().orElseThrow();
         assertEquals("BUYER", notice.category());
         assertEquals("CART", notice.targetType());
@@ -184,7 +184,7 @@ class CartReminderIntegrationTest extends AbstractIntegrationTest {
         assertFalse(notice.read());
         assertEquals(1L, jdbc.queryForObject("SELECT COUNT(*) FROM push_outbox WHERE notification_id=?",
                 Long.class, notice.id()));
-        assertEquals(1, inbox.list("unread", 0).unread());
+        assertEquals(1, inbox.list("unread", 0, true).unread());
 
         Map<String, Object> detail = inbox.open(notice.id());
         assertEquals("Llambë tavoline", detail.get("name"));
@@ -201,7 +201,7 @@ class CartReminderIntegrationTest extends AbstractIntegrationTest {
         User other = newUser();
         when(current.requireCurrentUser()).thenReturn(other);
         when(current.hasPlatformAdminAccess(other)).thenReturn(false);
-        assertTrue(inbox.list("all", 0).items().isEmpty());
+        assertTrue(inbox.list("all", 0, true).items().isEmpty());
     }
 
     @Test
@@ -260,7 +260,7 @@ class CartReminderIntegrationTest extends AbstractIntegrationTest {
         age(21, null);
         job.runOnce();
 
-        NotificationInbox.Notice notice = inbox.list("all", 0).items().stream()
+        NotificationInbox.Notice notice = inbox.list("all", 0, true).items().stream()
                 .filter(n -> n.kind().equals("CART_REMINDER")).findFirst().orElseThrow();
         assertEquals(0L, notice.targetId());
         assertEquals("", notice.label());
@@ -269,30 +269,109 @@ class CartReminderIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void pushFollowsTheOffersPreferenceLikeSavedSearchAlerts() throws Exception {
+    void cartReminderIsNeverPushedToAndroidDevicesEvenWithOffersOn() throws Exception {
+        // Every push_devices row is an Android FCM token (no platform is recorded), and the released app
+        // would show the push as an order update.
         jdbc.update("UPDATE push_outbox SET state='DONE' WHERE state='PENDING'");
         FirebasePushSender sender = mock(FirebasePushSender.class);
         when(sender.ready()).thenReturn(true);
         PushDispatcher dispatcher = new PushDispatcher(jdbc, sender, new PushPreferences(jdbc, current, sender), transactions);
-        jdbc.update("INSERT INTO push_preferences(user_id,enabled,offers_enabled) VALUES(?,TRUE,FALSE)", buyer.getId());
+        jdbc.update("INSERT INTO push_preferences(user_id,enabled,offers_enabled,favorites_enabled) VALUES(?,TRUE,TRUE,TRUE)", buyer.getId());
         jdbc.update("INSERT INTO push_devices(installation_id,secret_hash,user_id,token,token_hash,binding_version,binding_tag,enabled,last_seen) "
                         + "VALUES(?,?,?,?,?,1,?,TRUE,UTC_TIMESTAMP(6))",
-                UUID.randomUUID().toString(), "a".repeat(64), buyer.getId(), "cart-token",
-                PushRules.hash("cart-token"), UUID.randomUUID().toString());
+                UUID.randomUUID().toString(), "a".repeat(64), buyer.getId(), "android-token",
+                PushRules.hash("android-token"), UUID.randomUUID().toString());
 
         reminders.cartChanged(buyer.getId(), 1, lamp.getId());
         age(21, null);
         job.runOnce();
-        dispatcher.dispatch();
-        verify(sender, never()).send(any(), any());
-        assertEquals(1, notices(), "the in-app notice is written either way");
+        assertEquals(1, notices(), "the in-app notice is written");
+        long notice = jdbc.queryForObject(
+                "SELECT id FROM notification_inbox WHERE recipient_id=? AND kind='CART_REMINDER'", Long.class, buyer.getId());
 
-        // Offers on: the next reminder is pushed.
-        jdbc.update("UPDATE push_preferences SET offers_enabled=TRUE WHERE user_id=?", buyer.getId());
-        age(21, 24 * 8);
-        job.runOnce();
         dispatcher.dispatch();
-        verify(sender).send(eq("cart-token"), argThat(data -> "CART_REMINDER".equals(data.get("kind"))));
+
+        verify(sender, never()).send(any(), any());
+        assertEquals("DONE", jdbc.queryForObject("SELECT state FROM push_outbox WHERE notification_id=?", String.class, notice),
+                "the outbox row is closed, not retried");
+        assertEquals(0L, jdbc.queryForObject("SELECT COUNT(*) FROM push_deliveries WHERE notification_id=?", Long.class, notice));
+    }
+
+    // ------------------------------------------------------------------ X-Omnia-Features
+
+    @Test
+    void listAndUnreadCountLeaveCartRemindersOutWithoutTheFeatureHeader() throws Exception {
+        reminders.cartChanged(buyer.getId(), 2, lamp.getId());
+        age(21, null);
+        job.runOnce();
+        long notice = jdbc.queryForObject(
+                "SELECT id FROM notification_inbox WHERE recipient_id=? AND kind='CART_REMINDER'", Long.class, buyer.getId());
+
+        // The released Android app sends no feature header: nothing listed, nothing counted, no watermark.
+        for (String filter : List.of("all", "unread")) {
+            mockMvc.perform(get("/api/notifications").param("filter", filter).with(user(buyer.getEmail()).roles("USER")))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.items.length()").value(0))
+                    .andExpect(jsonPath("$.unread").value(0))
+                    .andExpect(jsonPath("$.throughId").value(0));
+        }
+        // Other features only: still hidden.
+        mockMvc.perform(get("/api/notifications").header("X-Omnia-Features", "something-else, cart")
+                        .with(user(buyer.getEmail()).roles("USER")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items.length()").value(0))
+                .andExpect(jsonPath("$.unread").value(0));
+
+        // With the feature (any case, spaces, among others): listed and counted.
+        for (String features : List.of("cart-reminder", " Other ,  CART-Reminder ,x")) {
+            for (String filter : List.of("all", "unread")) {
+                mockMvc.perform(get("/api/notifications").param("filter", filter).header("X-Omnia-Features", features)
+                                .with(user(buyer.getEmail()).roles("USER")))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.items.length()").value(1))
+                        .andExpect(jsonPath("$.items[0].id").value(notice))
+                        .andExpect(jsonPath("$.items[0].kind").value("CART_REMINDER"))
+                        .andExpect(jsonPath("$.items[0].category").value("BUYER"))
+                        .andExpect(jsonPath("$.items[0].targetType").value("CART"))
+                        .andExpect(jsonPath("$.items[0].targetId").value(lamp.getId()))
+                        .andExpect(jsonPath("$.items[0].label").value("Llambë tavoline"))
+                        .andExpect(jsonPath("$.items[0].quantity").value(2))
+                        .andExpect(jsonPath("$.unread").value(1))
+                        .andExpect(jsonPath("$.throughId").value(notice));
+            }
+        }
+    }
+
+    @Test
+    void otherNoticesAreListedAndCountedWithOrWithoutTheFeatureHeader() throws Exception {
+        reminders.cartChanged(buyer.getId(), 1, lamp.getId());
+        age(21, null);
+        job.runOnce();
+        // A price drop of a listed product, for the same buyer.
+        jdbc.update("INSERT INTO notification_inbox (recipient_id,event_key,kind,category,target_type,target_id,label,amount,previous_amount,created_at) "
+                + "VALUES (?,?,'PRICE_DROP','BUYER','PRODUCT',?,'Karrige druri',20.00,25.00,UTC_TIMESTAMP(6))",
+                buyer.getId(), "price:test:" + UUID.randomUUID(), chair.getId());
+
+        mockMvc.perform(get("/api/notifications").with(user(buyer.getEmail()).roles("USER")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items.length()").value(1))
+                .andExpect(jsonPath("$.items[0].kind").value("PRICE_DROP"))
+                .andExpect(jsonPath("$.unread").value(1));
+        mockMvc.perform(get("/api/notifications").header("X-Omnia-Features", "cart-reminder")
+                        .with(user(buyer.getEmail()).roles("USER")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items.length()").value(2))
+                .andExpect(jsonPath("$.unread").value(2));
+    }
+
+    @Test
+    void featureHeaderIsACommaSeparatedCaseInsensitiveList() {
+        assertTrue(NotificationInbox.showsCart("cart-reminder"));
+        assertTrue(NotificationInbox.showsCart("a,  Cart-Reminder ,b"));
+        assertFalse(NotificationInbox.showsCart(null));
+        assertFalse(NotificationInbox.showsCart(""));
+        assertFalse(NotificationInbox.showsCart("cart-reminder-2,cart"));
+        assertFalse(NotificationInbox.showsCart("cart reminder"));
     }
 
     // ------------------------------------------------------------------ server cart (Android)

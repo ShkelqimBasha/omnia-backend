@@ -32,6 +32,9 @@ public class CheckoutServiceImpl
     @org.springframework.beans.factory.annotation.Autowired
     private NotificationWriter notificationWriter;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private CartReminders cartReminders;
+
 
     private static final BigDecimal
             FREE_SHIPPING_THRESHOLD =
@@ -561,6 +564,9 @@ public class CheckoutServiceImpl
 
             sequence++;
         }
+
+        // The buyer ordered: no "you left something in the cart" reminder (all checkout paths end here).
+        if (cartReminders != null) cartReminders.clear(user.getId());
 
         if (coupon != null) {
             CheckoutGroupCoupon checkoutCoupon =

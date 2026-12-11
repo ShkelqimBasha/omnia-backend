@@ -206,7 +206,9 @@ public class SecurityConfig {
                         HttpHeaders.AUTHORIZATION,
                         HttpHeaders.CONTENT_TYPE,
                         HttpHeaders.ACCEPT,
-                        "X-Correlation-ID"
+                        "X-Correlation-ID",
+                        // Client capabilities, e.g. "cart-reminder" (NotificationController).
+                        "X-Omnia-Features"
                 )
         );
 

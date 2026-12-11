@@ -23,6 +23,8 @@ public class NotificationInbox {
   // Buyer notices: a price drop of a product that is still listed, and alerts of the recipient's own saved search.
   +" OR (n.category='BUYER' AND n.target_type='PRODUCT' AND EXISTS (SELECT 1 FROM products p WHERE p.id=n.target_id AND p.status='ACTIVE'))"
   +" OR (n.category='BUYER' AND n.target_type='SEARCH' AND EXISTS (SELECT 1 FROM saved_searches s WHERE s.id=n.target_id AND s.user_id=n.recipient_id))"
+  // Cart reminders: the recipient's own cart, nothing else to check.
+  +" OR (n.category='BUYER' AND n.target_type='CART')"
   // Chats: the buyer, the company's managers, or a platform admin (Omnia reads and writes any chat; SUPPORT chats have no company).
   +" OR (n.target_type='CHAT' AND EXISTS (SELECT 1 FROM chat_conversations c WHERE c.id=n.target_id AND c.organization_id<=>n.organization_id AND (c.buyer_id=? OR ?=1 OR "+MANAGER+")))"
   +" OR (n.target_type='CAMPAIGN' AND EXISTS (SELECT 1 FROM push_campaigns c WHERE c.id=n.target_id))"
@@ -40,14 +42,26 @@ public class NotificationInbox {
  public record Page(List<Notice> items,long throughId,long unread,Long nextBefore){}
  private static final RowMapper<Notice> MAPPER=(r,i)->new Notice(r.getLong("id"),r.getString("kind"),r.getString("category"),r.getString("target_type"),r.getLong("target_id"),r.getObject("organization_id",Long.class),r.getString("label"),r.getString("status"),r.getBigDecimal("amount"),r.getBigDecimal("previous_amount"),r.getObject("quantity",Integer.class),r.getTimestamp("created_at").toLocalDateTime().toInstant(ZoneOffset.UTC).toString(),r.getTimestamp("read_at")!=null);
  private List<Object> actor(){User u=current.requireCurrentUser();if(u.getStatus()!=UserStatus.ACTIVE)throw new AccessDeniedException("Active account required");return visibleArgs(u.getId(),current.hasPlatformAdminAccess(u));}
+ /** Feature token (header X-Omnia-Features) of clients that know how to show a cart reminder. */
+ public static final String CART_FEATURE="cart-reminder";
+ /** True when the comma-separated feature list names {@code cart-reminder} (case-insensitive, trimmed). */
+ public static boolean showsCart(String features){if(features==null)return false;for(String token:features.split(","))if(token.trim().equalsIgnoreCase(CART_FEATURE))return true;return false;}
+ /** For clients that sent no feature list (e.g. the released Android app): cart reminders are left out. */
  @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
- public Page list(String filter,long before){
+ public Page list(String filter,long before){return list(filter,before,false);}
+ /**
+  * @param cart whether the client shows cart reminders (target CART). Without it they are neither listed nor counted
+  *             as unread and do not move the read-all watermark: an older app would show them as something else.
+  */
+ @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
+ public Page list(String filter,long before,boolean cart){
   if(!Set.of("all","unread","system").contains(filter)||before<0)throw new IllegalArgumentException("Invalid notification filter or cursor");
   var args=actor();String extra=filter.equals("unread")?" AND n.read_at IS NULL":filter.equals("system")?" AND n.category='SYSTEM'":"";
-  Long high=jdbc.queryForObject("SELECT COALESCE(MAX(n.id),0) FROM notification_inbox n WHERE "+VISIBLE,Long.class,args.toArray());
-  Long unread=jdbc.queryForObject("SELECT COUNT(*) FROM notification_inbox n WHERE "+VISIBLE+" AND n.read_at IS NULL",Long.class,args.toArray());
+  String known=cart?"":" AND n.target_type<>'CART'";
+  Long high=jdbc.queryForObject("SELECT COALESCE(MAX(n.id),0) FROM notification_inbox n WHERE "+VISIBLE+known,Long.class,args.toArray());
+  Long unread=jdbc.queryForObject("SELECT COUNT(*) FROM notification_inbox n WHERE "+VISIBLE+known+" AND n.read_at IS NULL",Long.class,args.toArray());
   if(before>0){extra+=" AND n.id<?";args.add(before);}
-  List<Notice> rows=jdbc.query("SELECT n.* FROM notification_inbox n WHERE "+VISIBLE+extra+" ORDER BY n.id DESC LIMIT 21",MAPPER,args.toArray());
+  List<Notice> rows=jdbc.query("SELECT n.* FROM notification_inbox n WHERE "+VISIBLE+known+extra+" ORDER BY n.id DESC LIMIT 21",MAPPER,args.toArray());
   boolean more=rows.size()>20;if(more)rows=new ArrayList<>(rows.subList(0,20));return new Page(List.copyOf(rows),high==null?0:high,unread==null?0:unread,more?rows.get(rows.size()-1).id():null);
  }
  @Transactional public void readAll(long throughId){if(throughId<=0)throw new IllegalArgumentException("Invalid notification watermark");var args=actor();args.add(throughId);
@@ -63,6 +77,7 @@ public class NotificationInbox {
    case "USER" -> {User u=em.find(User.class,n.targetId());if(u==null)throw new ResourceNotFoundException("User unavailable");detail.put("name",safe(u.getFirstName())+" "+safe(u.getLastName()));detail.put("username",u.getUsername());detail.put("email",u.getEmail());detail.put("status",u.getStatus().name());}
    case "COMPANY" -> {Organization o=em.find(Organization.class,n.targetId());if(o==null)throw new ResourceNotFoundException("Company unavailable");detail.put("name",o.getName());detail.put("slug",o.getSlug());detail.put("description",safe(o.getDescription()));detail.put("status",o.getStatus().name());}
    case "SEARCH" -> {SavedSearch s=em.find(SavedSearch.class,n.targetId());if(s==null)throw new ResourceNotFoundException("Saved search unavailable");detail.put("name",s.getName());detail.put("filters",s.getFilters());detail.put("count",n.quantity()==null?0:n.quantity());}
+   case "CART" -> {detail.put("name",n.label());detail.put("count",n.quantity()==null?0:n.quantity());detail.put("productId",n.targetId());}
    case "CHAT" -> {var chat=jdbc.queryForList("SELECT c.id,COALESCE(c.product_id,0) AS product_id,c.product_name,COALESCE(g.name,'Omnia') AS organization_name FROM chat_conversations c LEFT JOIN organizations g ON g.id=c.organization_id WHERE c.id=?",n.targetId());if(chat.isEmpty())throw new ResourceNotFoundException("Conversation unavailable");var c=chat.get(0);
     detail.put("conversationId",c.get("id"));detail.put("productId",c.get("product_id"));detail.put("name",c.get("product_name"));detail.put("organization",c.get("organization_name"));}
    case "CAMPAIGN" -> {var found=jdbc.queryForList("SELECT title,body,link_path FROM push_campaigns WHERE id=?",n.targetId());if(found.isEmpty())throw new ResourceNotFoundException("Campaign unavailable");var c=found.get(0);detail.put("name",c.get("title"));detail.put("body",c.get("body"));detail.put("link",c.get("link_path")==null?"":c.get("link_path"));}

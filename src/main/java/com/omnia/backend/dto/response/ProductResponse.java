@@ -51,6 +51,9 @@ public class ProductResponse {
 
     private String status;
 
+    /** True when the platform hid the listing: only a platform administrator can reactivate it. */
+    private boolean moderationHidden;
+
     /** GENERAL, CLOTHING, SHOES, SKINCARE, CAR or PROPERTY. */
     private String categoryKind;
 

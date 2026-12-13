@@ -101,4 +101,15 @@ public class ProductController {
         productService.deleteProduct(id);
         return ResponseEntity.noContent().build();
     }
+
+    /** "Riaktivizo": a deactivated product goes back in the catalog. */
+    @PostMapping("/{id}/activate")
+    @PreAuthorize("isAuthenticated()")
+    public ResponseEntity<ProductResponse> activateProduct(
+            @PathVariable Long id
+    ) {
+        ProductResponse product = productService.activateProduct(id);
+        com.omnia.backend.service.impl.AdminAudit.note("Produkti: " + product.getName());
+        return ResponseEntity.ok(product);
+    }
 }

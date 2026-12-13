@@ -1,5 +1,6 @@
 package com.omnia.backend.service.impl;
 
+import com.omnia.backend.common.exception.ConflictException;
 import com.omnia.backend.common.exception.ResourceNotFoundException;
 import com.omnia.backend.common.response.PagedResponse;
 import com.omnia.backend.dto.request.ProductRequest;
@@ -713,9 +714,65 @@ public class ProductServiceImpl
             );
         }
 
+        if (isPlatformAdministrator(currentUser)
+                && product.getStatus() != ProductStatus.INACTIVE) {
+            // Taken down by the platform: the seller cannot bring it back alone.
+            product.setModerationHidden(true);
+        }
+
         product.setStatus(ProductStatus.INACTIVE);
 
         productRepository.save(product);
+    }
+
+    /**
+     * Undo of {@link #deleteProduct}: the product is ACTIVE again. Same permission as
+     * deactivating (company member who manages products, with "delete" on the category, or a
+     * platform administrator). A listing the platform hid stays with the administrator, so a
+     * seller cannot get around moderation; a seller also needs an open category and, as a
+     * private seller, room under the active-product limit.
+     */
+    @Override
+    @Transactional
+    public ProductResponse activateProduct(Long id) {
+
+        Product product = findProduct(id);
+
+        User currentUser =
+                currentUserService
+                        .findCurrentUser()
+                        .orElse(null);
+
+        boolean administrator = isPlatformAdministrator(currentUser);
+        Organization organization = product.getOrganization();
+
+        if (!administrator) {
+            requireOrganizationOwnedProduct(organization);
+
+            accessService.requireCanDeleteProduct(
+                    organization.getId(),
+                    product.getCategory().getId()
+            );
+        }
+
+        if (product.getStatus() != ProductStatus.INACTIVE) {
+            throw new ConflictException("Produkti është tashmë aktiv");
+        }
+
+        if (!administrator) {
+            if (product.isModerationHidden()) {
+                throw new AccessDeniedException(
+                        "Only a platform administrator can reactivate this product"
+                );
+            }
+            requireActiveCategory(product.getCategory());
+            requirePrivateSellerRoom(organization);
+        }
+
+        product.setStatus(ProductStatus.ACTIVE);
+        product.setModerationHidden(false);
+
+        return productMapper.toResponse(productRepository.save(product));
     }
 
     /** A product the caller may see: hidden ones only for their company and platform admins. */

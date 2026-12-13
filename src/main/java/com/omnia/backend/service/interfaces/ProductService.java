@@ -108,4 +108,9 @@ public interface ProductService {
     void deleteProduct(
             Long id
     );
+
+    /** Puts a deactivated (INACTIVE) product back in the catalog. */
+    ProductResponse activateProduct(
+            Long id
+    );
 }

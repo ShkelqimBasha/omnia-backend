@@ -149,6 +149,7 @@ public class ProductReportService {
         ProductReport report = decide(reportId);
         Product product = report.getProduct();
         product.setStatus(ProductStatus.INACTIVE);
+        product.setModerationHidden(true);
         productRepository.save(product);
         return close(report, ProductReportStatus.HIDDEN, note);
     }
@@ -181,6 +182,7 @@ public class ProductReportService {
             throw new ConflictException("Produkti është tashmë aktiv");
         }
         product.setStatus(ProductStatus.ACTIVE);
+        product.setModerationHidden(false);
         productRepository.save(product);
         AdminAudit.note("Produkti: " + product.getName());
         return view(report, 0);

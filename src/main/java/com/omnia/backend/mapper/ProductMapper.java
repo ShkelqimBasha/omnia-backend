@@ -90,6 +90,7 @@ public class ProductMapper {
                 .status(
                         product.getStatus().name()
                 )
+                .moderationHidden(product.isModerationHidden())
                 .colors(colorViews(product))
                 .sizes(sizes)
                 .sizeRequired(!sizes.isEmpty())

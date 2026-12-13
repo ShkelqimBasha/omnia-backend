@@ -105,6 +105,14 @@ public class Product {
     @Column(nullable = false)
     private ProductStatus status;
 
+    /**
+     * Set when the platform took the listing off the catalog (a report decided "hide", or an
+     * administrator deactivated it). Only a platform administrator can then bring it back.
+     */
+    @Column(name = "moderation_hidden", nullable = false)
+    @Builder.Default
+    private boolean moderationHidden = false;
+
     @Column(
             name = "created_at",
             insertable = false,

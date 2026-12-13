@@ -2,8 +2,14 @@ package com.omnia.backend.service.impl;
 
 import com.omnia.backend.service.interfaces.EmailService;
 import org.springframework.beans.factory.annotation.Value;
+import jakarta.mail.MessagingException;
+import jakarta.mail.internet.MimeBodyPart;
+import jakarta.mail.internet.MimeMessage;
+import jakarta.mail.internet.MimeMultipart;
+import org.springframework.mail.MailPreparationException;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Service;
 import org.springframework.web.util.UriComponentsBuilder;
 import com.omnia.backend.enums.OrderStatus;
@@ -29,25 +35,47 @@ public class EmailServiceImpl implements EmailService {
     @Value("${app.web.reset-password-url:}")
     private String webResetPasswordUrl;
 
+    /**
+     * Branded HTML mails (multipart/alternative: the plain text plus the HTML from
+     * {@link EmailHtmlRenderer}). Set {@code omnia.mail.html-enabled=false} to go back to
+     * plain-text mails only.
+     */
+    @Value("${omnia.mail.html-enabled:true}")
+    private boolean htmlEnabled;
+
+    /** Logo picture shown beside the name in the header of HTML mails; empty = name only. */
+    @Value("${omnia.mail.logo-url:https://gjithcka.store/icons/icon-192.png}")
+    private String logoUrl;
+
     public EmailServiceImpl(JavaMailSender mailSender) {
         this.mailSender = mailSender;
+    }
+
+    /** The web reset page with the token, or null when no web page is configured. */
+    private String webResetLink(
+            String token
+    ) {
+        if (webResetPasswordUrl == null
+                || webResetPasswordUrl.isBlank()) {
+            return null;
+        }
+
+        return UriComponentsBuilder
+                .fromUriString(webResetPasswordUrl.trim())
+                .queryParam("token", token)
+                .encode()
+                .build()
+                .toUriString();
     }
 
     private String webResetSection(
             String token
     ) {
-        if (webResetPasswordUrl == null
-                || webResetPasswordUrl.isBlank()) {
+        String webLink = webResetLink(token);
+
+        if (webLink == null) {
             return "";
         }
-
-        String webLink =
-                UriComponentsBuilder
-                        .fromUriString(webResetPasswordUrl.trim())
-                        .queryParam("token", token)
-                        .encode()
-                        .build()
-                        .toUriString();
 
         return "\n\nNëse je në kompjuter, rivendose në faqen e Omnia:\n"
                 + webLink;
@@ -76,10 +104,12 @@ public class EmailServiceImpl implements EmailService {
                         + "Nëse nuk e krijove ti këtë llogari, mund ta shpërfillësh këtë email.\n\n"
                         + "Ekipi Omnia";
 
-        sendSimpleEmail(
+        sendEmail(
                 recipientEmail,
                 subject,
-                body
+                body,
+                verificationLink,
+                "Verifiko email-in"
         );
     }
 
@@ -109,10 +139,19 @@ public class EmailServiceImpl implements EmailService {
                         + "Nëse nuk e kërkove ti ndryshimin e fjalëkalimit, shpërfille këtë email.\n\n"
                         + "Ekipi Omnia";
 
-        sendSimpleEmail(
+        // The button takes the app link; when that is not a web address (an app-only scheme)
+        // it takes the web page instead, if one is configured.
+        String mainLink =
+                EmailHtmlRenderer.isSafeUrl(passwordResetLink)
+                        ? passwordResetLink
+                        : webResetLink(token);
+
+        sendEmail(
                 recipientEmail,
                 subject,
-                body
+                body,
+                mainLink,
+                "Rivendos fjalëkalimin"
         );
     }
     @Override
@@ -331,6 +370,64 @@ public class EmailServiceImpl implements EmailService {
     }
 
     private void sendSimpleEmail(
+            String recipientEmail,
+            String subject,
+            String body
+    ) {
+        sendEmail(recipientEmail, subject, body, null, null);
+    }
+
+    /**
+     * The single place every mail leaves from. With HTML on, the mail is multipart/alternative:
+     * the plain text unchanged, plus the same text in the shared Omnia layout; {@code mainUrl}
+     * (optional) becomes the button.
+     */
+    private void sendEmail(
+            String recipientEmail,
+            String subject,
+            String body,
+            String mainUrl,
+            String buttonLabel
+    ) {
+        if (!htmlEnabled) {
+            sendPlainTextEmail(recipientEmail, subject, body);
+            return;
+        }
+
+        MimeMessage message = mailSender.createMimeMessage();
+        try {
+            MimeMessageHelper helper = new MimeMessageHelper(
+                    message,
+                    MimeMessageHelper.MULTIPART_MODE_NO,
+                    "UTF-8"
+            );
+            helper.setFrom(senderEmail);
+            helper.setTo(recipientEmail);
+            helper.setSubject(subject);
+
+            MimeBodyPart textPart = new MimeBodyPart();
+            textPart.setText(body, "UTF-8", "plain");
+
+            MimeBodyPart htmlPart = new MimeBodyPart();
+            htmlPart.setText(
+                    EmailHtmlRenderer.render(subject, body, mainUrl, buttonLabel, logoUrl),
+                    "UTF-8",
+                    "html"
+            );
+
+            // Least rich first: mail clients show the last part they can display.
+            MimeMultipart alternative = new MimeMultipart("alternative");
+            alternative.addBodyPart(textPart);
+            alternative.addBodyPart(htmlPart);
+            message.setContent(alternative);
+        } catch (MessagingException e) {
+            throw new MailPreparationException("Could not build the e-mail", e);
+        }
+
+        mailSender.send(message);
+    }
+
+    private void sendPlainTextEmail(
             String recipientEmail,
             String subject,
             String body

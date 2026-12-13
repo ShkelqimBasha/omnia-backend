@@ -44,6 +44,10 @@ public class AccountDeletionService {
     private final UserSettingsRepository userSettingsRepository;
     private final OrganizationMemberRepository organizationMemberRepository;
 
+    /** Followed shops ("Ndiq dyqanin"): a deleted account follows nothing. */
+    @org.springframework.beans.factory.annotation.Autowired
+    private ShopFollows shopFollows;
+
     public AccountDeletionService(
             CurrentUserService currentUserService,
             UserRepository userRepository,
@@ -101,6 +105,7 @@ public class AccountDeletionService {
         emailVerificationTokenRepository.deleteByUserId(user.getId());
         userSettingsRepository.findById(user.getId())
                 .ifPresent(userSettingsRepository::delete);
+        if (shopFollows != null) shopFollows.forgetUser(user.getId());
     }
 
     private void verifyConfirmation(User user, DeleteAccountRequest body) {

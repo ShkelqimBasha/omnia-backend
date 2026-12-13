@@ -131,6 +131,9 @@ public class SecurityConfig {
                                 "/api/categories",
                                 "/api/categories/**",
                                 "/api/organizations/catalog",
+                                // Follower count of a public shop; a signed-in caller
+                                // also learns whether they follow it (ShopFollowController).
+                                "/api/organizations/*/follow",
                                 // Catalog media for guest buyers (web). FileUploadController
                                 // only serves files of ACTIVE products/organizations to guests.
                                 "/api/files/*",

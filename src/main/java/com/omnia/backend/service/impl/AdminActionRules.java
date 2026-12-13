@@ -57,6 +57,7 @@ public final class AdminActionRules {
             Map.entry("POST /api/products", "Krijoi produktin"),
             Map.entry("PUT /api/products/{id}", "Ndryshoi produktin"),
             Map.entry("DELETE /api/products/{id}", "Çaktivizoi produktin"),
+            Map.entry("POST /api/products/{id}/reactivate", "Riaktivizoi produktin"),
             Map.entry("POST /api/admin/users", "Krijoi përdoruesin"),
             Map.entry("PATCH /api/admin/users/{userId}/status", "Ndryshoi statusin e përdoruesit"),
             Map.entry("PATCH /api/admin/users/{userId}/role", "Ndryshoi rolin e përdoruesit"),

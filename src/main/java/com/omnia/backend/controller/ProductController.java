@@ -101,4 +101,13 @@ public class ProductController {
         productService.deleteProduct(id);
         return ResponseEntity.noContent().build();
     }
+
+    /** Undo of the soft delete; platform admins only (checked in the service). */
+    @PostMapping("/{id}/reactivate")
+    @PreAuthorize("isAuthenticated()")
+    public ResponseEntity<ProductResponse> reactivateProduct(
+            @PathVariable Long id
+    ) {
+        return ResponseEntity.ok(productService.reactivateProduct(id));
+    }
 }

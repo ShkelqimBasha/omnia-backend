@@ -718,6 +718,45 @@ public class ProductServiceImpl
         productRepository.save(product);
     }
 
+    /**
+     * Undo of {@link #deleteProduct}: the soft delete only sets the status, so only the status
+     * comes back. Platform admins only; the shop's own members cannot do it.
+     * Refused when the listing could not honestly be online: its company is not ACTIVE or its
+     * category no longer accepts listings (the same two things a new product needs).
+     */
+    @Override
+    @Transactional
+    public ProductResponse reactivateProduct(Long id) {
+
+        currentUserService.requirePlatformAdmin();
+
+        Product product = findProduct(id);
+
+        if (product.getStatus() != ProductStatus.INACTIVE) {
+            AdminAudit.note("Produkti: " + product.getName() + " (pa ndryshim)");
+            return productMapper.toResponse(product);
+        }
+
+        // Legacy products without a company are managed by platform admins and have none to check.
+        Organization organization = product.getOrganization();
+        if (organization != null && !organization.isActive()) {
+            throw new com.omnia.backend.common.exception.ConflictException(
+                    "Produkti nuk mund të riaktivizohet: kompania e tij nuk është aktive");
+        }
+        Category category = product.getCategory();
+        if (category != null
+                && category.getStatus() == com.omnia.backend.enums.CategoryStatus.INACTIVE) {
+            throw new com.omnia.backend.common.exception.ConflictException(
+                    "Produkti nuk mund të riaktivizohet: kategoria e tij nuk është aktive");
+        }
+
+        product.setStatus(ProductStatus.ACTIVE);
+        Product reactivated = productRepository.save(product);
+
+        AdminAudit.note("Produkti: " + reactivated.getName());
+        return productMapper.toResponse(reactivated);
+    }
+
     /** A product the caller may see: hidden ones only for their company and platform admins. */
     private Product findVisibleProduct(Long productId) {
         Product product = findProduct(productId);

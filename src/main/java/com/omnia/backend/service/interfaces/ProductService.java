@@ -108,4 +108,12 @@ public interface ProductService {
     void deleteProduct(
             Long id
     );
+
+    /**
+     * Undo of the soft delete, for platform admins only: an INACTIVE product is ACTIVE again.
+     * A product that is not INACTIVE is returned unchanged.
+     */
+    ProductResponse reactivateProduct(
+            Long id
+    );
 }

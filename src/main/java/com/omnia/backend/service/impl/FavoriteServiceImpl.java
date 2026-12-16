@@ -46,6 +46,10 @@ public class FavoriteServiceImpl implements FavoriteService {
 
         Product product = productRepository.findById(productId)
                 .orElseThrow(() -> new ResourceNotFoundException("Product not found"));
+        // As GET /api/products/{id}: a product without a price does not exist for a client that cannot show it.
+        if (com.omnia.backend.catalog.PriceOnRequest.hiddenFromClient(product)) {
+            throw new ResourceNotFoundException("Product not found");
+        }
 
         if (favoriteRepository.existsByUserIdAndProductId(user.getId(), productId)) {
             throw new ResourceAlreadyExistsException("Product is already in favorites");
@@ -72,6 +76,9 @@ public class FavoriteServiceImpl implements FavoriteService {
 
         return favoriteRepository.findByUserId(user.getId())
                 .stream()
+                // A favourite without a price is left out for a client that would show it as "0,00 €".
+                .filter(favorite -> !com.omnia.backend.catalog.PriceOnRequest
+                        .hiddenFromClient(favorite.getProduct()))
                 .map(FavoriteMapper::toResponse)
                 .toList();
     }

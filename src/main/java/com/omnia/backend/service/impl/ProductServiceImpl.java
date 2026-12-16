@@ -184,11 +184,9 @@ public class ProductServiceImpl
                                         .map(com.omnia.backend.catalog.ProductSizes.ColorInput::name).toList()))
                         .saleMode(com.omnia.backend.catalog.ListingRules.resolveSaleMode(
                                 kind, request.getSaleMode(), carOnline()))
-                        .price(request.getPrice())
-                        .discountPrice(
-                                com.omnia.backend.catalog.Pricing.normalizeDiscount(
-                                        request.getPrice(), request.getDiscountPrice())
-                        )
+                        .priceOnRequest(onRequest(request))
+                        .price(priceOf(request))
+                        .discountPrice(discountOf(request))
                         .stock(sizes.isEmpty() ? request.getStock() : 0)
                         .category(category)
                         .organization(organization)
@@ -321,16 +319,19 @@ public class ProductServiceImpl
                 : PageRequest.of(
                         page,
                         size,
-                        Sort.by(
+                        priceLast(Sort.by(
                                 direction,
                                 resolveSortField(sortBy)
-                        )
+                        ))
                 );
 
         java.time.LocalDateTime now = java.time.LocalDateTime.now();
 
         // Hidden products are listed only for their own company's members and platform admins.
         boolean seesHidden = accessService.canSeeHiddenProducts(organizationId);
+        // Products without a price: for those same managers, and for clients that can show them.
+        boolean seesPriceOnRequest = seesHidden
+                || com.omnia.backend.catalog.PriceOnRequest.clientKnows();
 
         Page<ProductResponse> productPage =
                 productRepository
@@ -349,6 +350,8 @@ public class ProductServiceImpl
                                         .and(ProductSpecification
                                         .hasAnySize(sizes))
                                         .and(seesHidden ? null : ProductSpecification.notHidden())
+                                        .and(seesPriceOnRequest ? null
+                                                : ProductSpecification.notPriceOnRequest())
                                         .and(ProductSpecification.catalogFilters(
                                                 catalogFilters,
                                                 com.omnia.backend.catalog.CatalogSettings
@@ -488,11 +491,10 @@ public class ProductServiceImpl
         product.setSaleMode(com.omnia.backend.catalog.ListingRules.resolveSaleMode(
                 targetKind, requestedSaleMode, carOnline()));
         BigDecimal previousBuyerPrice = buyerPrice(product);
-        product.setPrice(request.getPrice());
-        product.setDiscountPrice(
-                com.omnia.backend.catalog.Pricing.normalizeDiscount(
-                        request.getPrice(), request.getDiscountPrice())
-        );
+        boolean wasOnRequest = product.isPriceOnRequest();
+        product.setPriceOnRequest(onRequest(request));
+        product.setPrice(priceOf(request));
+        product.setDiscountPrice(discountOf(request));
         Integer notificationPreviousStock = product.getStock();
         com.omnia.backend.enums.CategoryKind previousKind =
                 com.omnia.backend.catalog.ListingRules.kindOf(product);
@@ -532,7 +534,9 @@ public class ProductServiceImpl
         if (notificationWriter != null && !Objects.equals(notificationPreviousStock, updatedProduct.getStock()))
             notificationWriter.low(updatedProduct, java.util.UUID.randomUUID().toString());
         BigDecimal newBuyerPrice = buyerPrice(updatedProduct);
+        // No price before or after ("Na shkruani për çmimin"): the stored 0.00 is not a price to compare.
         if (notificationWriter != null && updatedProduct.getStatus() == ProductStatus.ACTIVE
+                && !wasOnRequest && !updatedProduct.isPriceOnRequest()
                 && previousBuyerPrice != null && newBuyerPrice != null
                 && newBuyerPrice.compareTo(previousBuyerPrice) < 0) {
             notificationWriter.priceDrop(updatedProduct, previousBuyerPrice, newBuyerPrice);
@@ -545,6 +549,28 @@ public class ProductServiceImpl
     /** The price a buyer pays: the discount price when it is set and lower than the price. */
     static BigDecimal buyerPrice(Product product) {
         return com.omnia.backend.catalog.Pricing.buyerPrice(product);
+    }
+
+    /** "Na shkruani për çmimin": the request lists the product without a price. */
+    private static boolean onRequest(ProductRequest request) {
+        return Boolean.TRUE.equals(request.getPriceOnRequest());
+    }
+
+    /** The price to store: 0.00 for a product without a price, whatever was sent. */
+    private static BigDecimal priceOf(ProductRequest request) {
+        if (onRequest(request)) {
+            return com.omnia.backend.catalog.PriceOnRequest.STORED_PRICE;
+        }
+        return request.getPrice();
+    }
+
+    /** The discount to store: none for a product without a price, whatever was sent. */
+    private static BigDecimal discountOf(ProductRequest request) {
+        if (onRequest(request)) {
+            return null;
+        }
+        return com.omnia.backend.catalog.Pricing.normalizeDiscount(
+                request.getPrice(), request.getDiscountPrice());
     }
 
     private static List<com.omnia.backend.catalog.ProductSizes.SizeInput> sizeInputs(
@@ -757,7 +783,10 @@ public class ProductServiceImpl
         return productMapper.toResponse(reactivated);
     }
 
-    /** A product the caller may see: hidden ones only for their company and platform admins. */
+    /**
+     * A product the caller may see: hidden ones only for their company and platform admins;
+     * one without a price also for clients that named the feature {@code price-on-request}.
+     */
     private Product findVisibleProduct(Long productId) {
         Product product = findProduct(productId);
         if (product.getStatus() == ProductStatus.INACTIVE) {
@@ -766,8 +795,24 @@ public class ProductServiceImpl
             if (!accessService.canSeeHiddenProducts(organizationId)) {
                 throw new ResourceNotFoundException("Product not found");
             }
+        } else if (com.omnia.backend.catalog.PriceOnRequest.hiddenFromClient(product)) {
+            Long organizationId = product.getOrganization() == null
+                    ? null : product.getOrganization().getId();
+            if (!accessService.canSeeHiddenProducts(organizationId)) {
+                throw new ResourceNotFoundException("Product not found");
+            }
         }
         return product;
+    }
+
+    /**
+     * Sorting by price or discount price: products without a price come last in both directions
+     * (their stored 0.00 is not a price). Other sorts are left as they are.
+     */
+    private static Sort priceLast(Sort sort) {
+        boolean byPrice = sort.stream().anyMatch(order ->
+                order.getProperty().equals("price") || order.getProperty().equals("discountPrice"));
+        return byPrice ? Sort.by(Sort.Direction.ASC, "priceOnRequest").and(sort) : sort;
     }
 
     private Product findProduct(Long productId) {

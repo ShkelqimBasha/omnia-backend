@@ -45,7 +45,7 @@ public class NotificationInbox {
  /** Feature token (header X-Omnia-Features) of clients that know how to show a cart reminder. */
  public static final String CART_FEATURE="cart-reminder";
  /** True when the comma-separated feature list names {@code cart-reminder} (case-insensitive, trimmed). */
- public static boolean showsCart(String features){if(features==null)return false;for(String token:features.split(","))if(token.trim().equalsIgnoreCase(CART_FEATURE))return true;return false;}
+ public static boolean showsCart(String features){return com.omnia.backend.common.ClientFeatures.has(features,CART_FEATURE);}
  /** For clients that sent no feature list (e.g. the released Android app): cart reminders are left out. */
  @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
  public Page list(String filter,long before){return list(filter,before,false);}

@@ -23,6 +23,9 @@ public class FavoriteResponse {
 
     private BigDecimal discountPrice;
 
+    /** "Na shkruani për çmimin": no price to show (price is 0.00). */
+    private boolean priceOnRequest;
+
     private String category;
 
     private String status;

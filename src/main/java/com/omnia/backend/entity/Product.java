@@ -98,6 +98,14 @@ public class Product {
     )
     private BigDecimal discountPrice;
 
+    /**
+     * "Na shkruani për çmimin": listed without a price. Then price is 0.00, discountPrice is
+     * null and the product is never sold (see PriceOnRequest).
+     */
+    @Column(name = "price_on_request", nullable = false)
+    @Builder.Default
+    private boolean priceOnRequest = false;
+
     @Column(nullable = false)
     private Integer stock;
 

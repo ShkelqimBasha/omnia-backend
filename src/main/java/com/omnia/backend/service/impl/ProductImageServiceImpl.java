@@ -156,6 +156,12 @@ public class ProductImageServiceImpl
                         ? null : product.getOrganization().getId())) {
             throw new ResourceNotFoundException("Product not found");
         }
+        // A product without a price is not shown to a client that cannot show it (see PriceOnRequest).
+        if (com.omnia.backend.catalog.PriceOnRequest.hiddenFromClient(product)
+                && !accessService.canSeeHiddenProducts(product.getOrganization() == null
+                        ? null : product.getOrganization().getId())) {
+            throw new ResourceNotFoundException("Product not found");
+        }
 
         return imageRepository
                 .findByProductIdOrderByIsPrimaryDescSortOrderAscIdAsc(

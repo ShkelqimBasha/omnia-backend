@@ -42,12 +42,17 @@ public class ProductMapper {
                 .attributes(product.getAttributes())
                 .attributeDetails(attributeDetails(kind, product))
                 .saleMode(product.getSaleMode() == null ? null : product.getSaleMode().name())
-                .purchasable(com.omnia.backend.catalog.ListingRules.isPurchasable(
+                // A product without a price is never bought online (PurchaseGuard refuses it).
+                .purchasable(!product.isPriceOnRequest()
+                        && com.omnia.backend.catalog.ListingRules.isPurchasable(
                         kind, product.getSaleMode(),
                         com.omnia.backend.catalog.CatalogSettings.carOnline(catalogSettings)))
+                .priceOnRequest(product.isPriceOnRequest())
                 .contactEnabled(contact)
                 .visitRequestEnabled(kind.allowsVisitRequest())
-                .sellerPhone(contact && organization != null ? organization.getPhone() : null)
+                // Also for a product without a price: the buyer writes to the shop (e.g. on WhatsApp).
+                .sellerPhone((contact || product.isPriceOnRequest()) && organization != null
+                        ? organization.getPhone() : null)
                 .sellerEmail(contact && organization != null ? organization.getBusinessEmail() : null)
                 .id(product.getId())
                 .name(product.getName())

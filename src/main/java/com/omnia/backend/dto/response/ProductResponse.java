@@ -29,6 +29,12 @@ public class ProductResponse {
 
     private BigDecimal discountPrice;
 
+    /**
+     * "Na shkruani për çmimin": the product has no price (price is 0.00, discountPrice null) and
+     * cannot be bought; the buyer writes to the seller. False for an ordinary product.
+     */
+    private boolean priceOnRequest;
+
     private Integer stock;
 
     private String brand;

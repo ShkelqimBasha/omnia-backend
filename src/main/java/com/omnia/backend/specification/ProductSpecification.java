@@ -153,6 +153,7 @@ public final class ProductSpecification {
             }
             if (filters.onSale()) {
                 predicates.add(cb.and(
+                        cb.isFalse(root.get("priceOnRequest")),
                         cb.isNotNull(root.get("discountPrice")),
                         cb.greaterThan(root.<BigDecimal>get("discountPrice"), BigDecimal.ZERO),
                         cb.lessThan(root.get("discountPrice"), root.<BigDecimal>get("price"))));
@@ -306,13 +307,15 @@ public final class ProductSpecification {
     private static Predicate purchasableOnline(Root<Product> root, CriteriaBuilder cb,
                                                boolean carOnlinePurchaseEnabled) {
         Path<CategoryKind> kind = root.get("category").get("kind");
+        // A product without a price ("Na shkruani për çmimin") is never bought online.
+        Predicate priced = cb.isFalse(root.get("priceOnRequest"));
         Predicate cart = cb.or(cb.isNull(kind), kind.in(CART_KINDS));
         if (!carOnlinePurchaseEnabled) {
-            return cart;
+            return cb.and(priced, cart);
         }
-        return cb.or(cart, cb.and(
+        return cb.and(priced, cb.or(cart, cb.and(
                 cb.equal(kind, CategoryKind.CAR),
-                cb.equal(root.get("saleMode"), SaleMode.CONTACT_AND_BUY)));
+                cb.equal(root.get("saleMode"), SaleMode.CONTACT_AND_BUY))));
     }
 
     private static Subquery<Double> averageRating(Root<Product> root, CriteriaQuery<?> query,
@@ -428,6 +431,14 @@ public final class ProductSpecification {
         };
     }
 
+    /**
+     * Leaves out products listed without a price ("Na shkruani për çmimin"), for clients that
+     * did not name the feature {@code price-on-request} and would show them as "0,00 €".
+     */
+    public static Specification<Product> notPriceOnRequest() {
+        return (root, query, cb) -> cb.isFalse(root.get("priceOnRequest"));
+    }
+
     /** Leaves out hidden (INACTIVE) products. */
     public static Specification<Product> notHidden() {
         return (root, query, cb) -> cb.notEqual(root.get("status"), ProductStatus.INACTIVE);
@@ -456,10 +467,13 @@ public final class ProductSpecification {
                 return criteriaBuilder.conjunction();
             }
 
-            return criteriaBuilder.greaterThanOrEqualTo(
-                    root.get("price"),
-                    minPrice
-            );
+            // A product without a price has no price to compare: a price filter never matches it.
+            return criteriaBuilder.and(
+                    criteriaBuilder.isFalse(root.get("priceOnRequest")),
+                    criteriaBuilder.greaterThanOrEqualTo(
+                            root.get("price"),
+                            minPrice
+                    ));
         };
     }
 
@@ -471,10 +485,12 @@ public final class ProductSpecification {
                 return criteriaBuilder.conjunction();
             }
 
-            return criteriaBuilder.lessThanOrEqualTo(
-                    root.get("price"),
-                    maxPrice
-            );
+            return criteriaBuilder.and(
+                    criteriaBuilder.isFalse(root.get("priceOnRequest")),
+                    criteriaBuilder.lessThanOrEqualTo(
+                            root.get("price"),
+                            maxPrice
+                    ));
         };
     }
 

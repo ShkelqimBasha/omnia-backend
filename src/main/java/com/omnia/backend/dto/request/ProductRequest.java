@@ -10,6 +10,7 @@ import java.math.BigDecimal;
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
+@com.omnia.backend.dto.validation.PriceRequired
 public class ProductRequest {
 
     @NotBlank
@@ -17,11 +18,17 @@ public class ProductRequest {
 
     private String description;
 
-    @NotNull
-    @Positive
+    /** Required and above zero unless priceOnRequest is true (checked by @PriceRequired). */
     private BigDecimal price;
 
     private BigDecimal discountPrice;
+
+    /**
+     * "Na shkruani për çmimin": true lists the product without a price. Then price and
+     * discountPrice are not needed and whatever is sent is ignored (stored as 0.00 / null).
+     * Absent or false: an ordinary product, price required.
+     */
+    private Boolean priceOnRequest;
 
     /*
      * Required for products without sizes. For products with sizes the

@@ -19,10 +19,14 @@ public final class PurchaseGuard {
         }
     }
 
-    /** Hidden (INACTIVE) products cannot go in a cart or an order. */
+    /**
+     * Hidden (INACTIVE) products cannot go in a cart or an order, and neither can a product
+     * listed without a price ("Na shkruani për çmimin": HTTP 409, whatever the client).
+     */
     public static void requireListed(Product product) {
         if (product.getStatus() == com.omnia.backend.enums.ProductStatus.INACTIVE) {
             throw new IllegalArgumentException("This product is no longer available: " + product.getName());
         }
+        PriceOnRequest.requireForSale(product);
     }
 }

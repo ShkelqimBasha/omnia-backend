@@ -599,7 +599,7 @@ public class ProductServiceImpl
     private PriceTerms priceTerms(ProductRequest request, Product existing) {
         String currency = request.getPriceCurrency();
         if (!onRequest(request) && com.omnia.backend.catalog.LekPricing.ALL.equals(currency)) {
-            BigDecimal rate = ExchangeRates.lekRate(exchangeRates);
+            BigDecimal rate = ExchangeRates.pricingRate(exchangeRates);
             BigDecimal priceLek = request.getPriceLek().setScale(2, java.math.RoundingMode.HALF_UP);
             BigDecimal discountLek = request.getDiscountPriceLek() == null ? null
                     : request.getDiscountPriceLek().setScale(2, java.math.RoundingMode.HALF_UP);

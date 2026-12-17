@@ -58,15 +58,18 @@ public class ExchangeRates {
     private final TransactionTemplate tx;
     private final boolean enabled;
     private final String url;
+    private final BigDecimal lekMargin;
 
     public ExchangeRates(JdbcTemplate jdbc, ObjectMapper json, PlatformTransactionManager transactions,
                          @Value("${omnia.rates.enabled:true}") boolean enabled,
-                         @Value("${omnia.rates.url:https://open.er-api.com/v6/latest/EUR}") String url) {
+                         @Value("${omnia.rates.url:https://open.er-api.com/v6/latest/EUR}") String url,
+                         @Value("${omnia.rates.lek-margin:0}") BigDecimal lekMargin) {
         this.jdbc = jdbc;
         this.json = json;
         this.tx = new TransactionTemplate(transactions);
         this.enabled = enabled;
         this.url = url;
+        this.lekMargin = lekMargin == null || lekMargin.signum() < 0 ? BigDecimal.ZERO : lekMargin;
     }
 
     private static Map<String, BigDecimal> seed() {
@@ -163,6 +166,26 @@ public class ExchangeRates {
         return rate.isEmpty() || rate.get(0) == null || rate.get(0).signum() <= 0 ? LekPricing.SEED_RATE : rate.get(0);
     }
 
+    /**
+     * Lek per 1 EUR used to turn a Lek price into its euro price: the stored rate less the
+     * platform's margin (omnia.rates.lek-margin), as an exchange office counts a euro it takes.
+     * With rate 87 and margin 1 a euro counts as 86 Lek, so the euro price comes out a little higher.
+     */
+    public BigDecimal pricingRate() {
+        return pricingRate(lekRate(), lekMargin);
+    }
+
+    static BigDecimal pricingRate(BigDecimal rate, BigDecimal margin) {
+        BigDecimal lowered = rate.subtract(margin);
+        // A margin that would take half the rate or more is a configuration mistake: ignore it.
+        return lowered.compareTo(rate.divide(BigDecimal.valueOf(2))) > 0 ? lowered : rate;
+    }
+
+    /** {@link #pricingRate()}; the seeded rate when there is no rates service (unit tests). */
+    public static BigDecimal pricingRate(ExchangeRates rates) {
+        return rates == null ? LekPricing.SEED_RATE : rates.pricingRate();
+    }
+
     /** Lek per 1 EUR; the seeded rate when there is no rates service (unit tests). */
     public static BigDecimal lekRate(ExchangeRates rates) {
         return rates == null ? LekPricing.SEED_RATE : rates.lekRate();
@@ -185,11 +208,11 @@ public class ExchangeRates {
 
     /**
      * Sets the euro price and discount price of every Lek-priced product from its Lek amounts at
-     * the stored rate. This is not a seller edit: no notices are written and
+     * the pricing rate (stored rate less the margin). This is not a seller edit: no notices are written and
      * {@code products.updated_at} stays. Returns the number of products whose euro price changed.
      */
     public int recomputeLekPrices() {
-        BigDecimal rate = lekRate();
+        BigDecimal rate = pricingRate();
         int changed = 0;
         for (Map<String, Object> row : jdbc.queryForList(
                 "SELECT id,price,discount_price,price_lek,discount_price_lek FROM products"

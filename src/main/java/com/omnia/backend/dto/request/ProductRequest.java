@@ -30,6 +30,21 @@ public class ProductRequest {
      */
     private Boolean priceOnRequest;
 
+    /**
+     * "EUR" or "ALL": the currency the seller sets the price in. "ALL": priceLek is required,
+     * discountPriceLek optional, and price / discountPrice are ignored (the server computes them
+     * from the daily rate). "EUR": price / discountPrice as always. Absent (older clients): a
+     * Lek-priced product stays Lek-priced when price and discountPrice are sent back unchanged,
+     * otherwise the product becomes euro-priced.
+     */
+    private String priceCurrency;
+
+    /** With priceCurrency "ALL": the price in Lek, above zero (checked by @PriceRequired). */
+    private BigDecimal priceLek;
+
+    /** With priceCurrency "ALL": optional discount price in Lek, above zero and below priceLek. */
+    private BigDecimal discountPriceLek;
+
     /*
      * Required for products without sizes. For products with sizes the
      * server stores the sum of the sizes and ignores this value.

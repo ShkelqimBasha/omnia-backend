@@ -22,6 +22,7 @@ public class OrderMapper {
                 .variantId(item.getVariantId())
                 .variantInfo(item.getVariantInfo())
                 .unitPrice(item.getUnitPrice())
+                .unitPriceLek(item.getUnitPriceLek())
                 .quantity(item.getQuantity())
                 .subtotal(item.getSubtotal())
                 .build();
@@ -94,6 +95,7 @@ public class OrderMapper {
                 .shippingLongitude(order.getShippingLongitude())
                 .expressSurcharge(order.getExpressSurcharge())
                 .totalAmount(order.getTotalAmount())
+                .lekRate(order.getLekRate())
                 .status(order.getStatus())
                 .paymentMethod(
                         payment == null

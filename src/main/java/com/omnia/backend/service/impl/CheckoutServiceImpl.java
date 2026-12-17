@@ -35,6 +35,9 @@ public class CheckoutServiceImpl
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private CartReminders cartReminders;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ExchangeRates exchangeRates;
+
 
     private static final BigDecimal
             FREE_SHIPPING_THRESHOLD =
@@ -426,6 +429,9 @@ public class CheckoutServiceImpl
 
         int sequence = 1;
 
+        // Lek per 1 EUR now, kept on every order of this checkout.
+        BigDecimal lekRate = exchangeRates == null ? null : exchangeRates.lekRate();
+
         for (VendorOrderDraft draft
                 : vendorDrafts) {
             BigDecimal orderTotal =
@@ -495,6 +501,7 @@ public class CheckoutServiceImpl
                                     : null
                     )
                     .totalAmount(orderTotal)
+                    .lekRate(lekRate)
                     .status(OrderStatus.PENDING)
                     .build();
 
@@ -678,6 +685,7 @@ public class CheckoutServiceImpl
                             .unitPrice(
                                     prepared.unitPrice()
                             )
+                            .unitPriceLek(com.omnia.backend.catalog.LekPricing.unitPriceLek(product))
                             .quantity(
                                     prepared.quantity()
                             )

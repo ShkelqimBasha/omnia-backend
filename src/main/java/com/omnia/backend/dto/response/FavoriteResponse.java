@@ -26,6 +26,13 @@ public class FavoriteResponse {
     /** "Na shkruani për çmimin": no price to show (price is 0.00). */
     private boolean priceOnRequest;
 
+    /** "EUR" or "ALL"; with "ALL" priceLek / discountPriceLek are the fixed Lek amounts (else null). */
+    private String priceCurrency;
+
+    private BigDecimal priceLek;
+
+    private BigDecimal discountPriceLek;
+
     private String category;
 
     private String status;

@@ -48,6 +48,9 @@ public class ProductMapper {
                         kind, product.getSaleMode(),
                         com.omnia.backend.catalog.CatalogSettings.carOnline(catalogSettings)))
                 .priceOnRequest(product.isPriceOnRequest())
+                .priceCurrency(com.omnia.backend.catalog.LekPricing.currencyOf(product))
+                .priceLek(com.omnia.backend.catalog.LekPricing.priceLekOf(product))
+                .discountPriceLek(com.omnia.backend.catalog.LekPricing.discountPriceLekOf(product))
                 .contactEnabled(contact)
                 .visitRequestEnabled(kind.allowsVisitRequest())
                 // Also for a product without a price: the buyer writes to the shop (e.g. on WhatsApp).

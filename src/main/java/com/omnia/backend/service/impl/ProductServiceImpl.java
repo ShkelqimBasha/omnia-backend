@@ -36,6 +36,9 @@ public class ProductServiceImpl
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.omnia.backend.catalog.CatalogSettings catalogSettings;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ExchangeRates exchangeRates;
+
     private ProductSizeWriter sizeWriter;
 
     @org.springframework.beans.factory.annotation.Autowired
@@ -172,6 +175,7 @@ public class ProductServiceImpl
         missing.addAll(com.omnia.backend.catalog.ProductRequirements.onCreate(kind, request.getStock(), sizes));
         com.omnia.backend.catalog.ProductRequirements.require(missing);
 
+        PriceTerms terms = priceTerms(request, null);
         Product product =
                 Product.builder()
                         .name(request.getName())
@@ -185,8 +189,11 @@ public class ProductServiceImpl
                         .saleMode(com.omnia.backend.catalog.ListingRules.resolveSaleMode(
                                 kind, request.getSaleMode(), carOnline()))
                         .priceOnRequest(onRequest(request))
-                        .price(priceOf(request))
-                        .discountPrice(discountOf(request))
+                        .price(terms.price())
+                        .discountPrice(terms.discountPrice())
+                        .priceCurrency(terms.currency())
+                        .priceLek(terms.priceLek())
+                        .discountPriceLek(terms.discountPriceLek())
                         .stock(sizes.isEmpty() ? request.getStock() : 0)
                         .category(category)
                         .organization(organization)
@@ -492,9 +499,13 @@ public class ProductServiceImpl
                 targetKind, requestedSaleMode, carOnline()));
         BigDecimal previousBuyerPrice = buyerPrice(product);
         boolean wasOnRequest = product.isPriceOnRequest();
+        PriceTerms terms = priceTerms(request, product);
         product.setPriceOnRequest(onRequest(request));
-        product.setPrice(priceOf(request));
-        product.setDiscountPrice(discountOf(request));
+        product.setPrice(terms.price());
+        product.setDiscountPrice(terms.discountPrice());
+        product.setPriceCurrency(terms.currency());
+        product.setPriceLek(terms.priceLek());
+        product.setDiscountPriceLek(terms.discountPriceLek());
         Integer notificationPreviousStock = product.getStock();
         com.omnia.backend.enums.CategoryKind previousKind =
                 com.omnia.backend.catalog.ListingRules.kindOf(product);
@@ -571,6 +582,44 @@ public class ProductServiceImpl
         }
         return com.omnia.backend.catalog.Pricing.normalizeDiscount(
                 request.getPrice(), request.getDiscountPrice());
+    }
+
+    /** What is stored about the price: euro always, and the Lek amounts for a Lek-priced product. */
+    private record PriceTerms(String currency, BigDecimal price, BigDecimal discountPrice,
+                              BigDecimal priceLek, BigDecimal discountPriceLek) {
+    }
+
+    /**
+     * The price to store for a request; {@code existing} is the product being updated (null on create).
+     * "ALL": the Lek amounts as sent and their euro value at today's rate (price / discountPrice of
+     * the request are ignored). "EUR", and a product without a price: euro as always, no Lek amounts.
+     * No priceCurrency (clients that do not know it): a Lek-priced product whose euro price and
+     * discount come back unchanged stays exactly as it is; anything else is a euro price.
+     */
+    private PriceTerms priceTerms(ProductRequest request, Product existing) {
+        String currency = request.getPriceCurrency();
+        if (!onRequest(request) && com.omnia.backend.catalog.LekPricing.ALL.equals(currency)) {
+            BigDecimal rate = ExchangeRates.lekRate(exchangeRates);
+            BigDecimal priceLek = request.getPriceLek().setScale(2, java.math.RoundingMode.HALF_UP);
+            BigDecimal discountLek = request.getDiscountPriceLek() == null ? null
+                    : request.getDiscountPriceLek().setScale(2, java.math.RoundingMode.HALF_UP);
+            BigDecimal price = com.omnia.backend.catalog.LekPricing.euroPrice(priceLek, rate);
+            return new PriceTerms(com.omnia.backend.catalog.LekPricing.ALL, price,
+                    com.omnia.backend.catalog.LekPricing.euroDiscount(discountLek, rate, price), priceLek, discountLek);
+        }
+        if (!onRequest(request) && currency == null && existing != null && !existing.isPriceOnRequest()
+                && com.omnia.backend.catalog.LekPricing.is(existing)
+                && request.getPrice() != null && request.getPrice().compareTo(existing.getPrice()) == 0
+                && sameAmount(discountOf(request), com.omnia.backend.catalog.Pricing.validDiscount(
+                        existing.getPrice(), existing.getDiscountPrice()))) {
+            return new PriceTerms(existing.getPriceCurrency(), existing.getPrice(), existing.getDiscountPrice(),
+                    existing.getPriceLek(), existing.getDiscountPriceLek());
+        }
+        return new PriceTerms(com.omnia.backend.catalog.LekPricing.EUR, priceOf(request), discountOf(request), null, null);
+    }
+
+    private static boolean sameAmount(BigDecimal a, BigDecimal b) {
+        return a == null ? b == null : b != null && a.compareTo(b) == 0;
     }
 
     private static List<com.omnia.backend.catalog.ProductSizes.SizeInput> sizeInputs(

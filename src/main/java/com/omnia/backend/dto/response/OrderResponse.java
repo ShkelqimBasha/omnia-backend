@@ -50,6 +50,9 @@ public class OrderResponse {
 
     private BigDecimal totalAmount;
 
+    /** Lek per 1 EUR when the order was created; null on older orders. */
+    private BigDecimal lekRate;
+
     private BigDecimal subtotalAmount;
 
     private BigDecimal shippingFee;

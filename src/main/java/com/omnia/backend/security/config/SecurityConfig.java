@@ -131,6 +131,8 @@ public class SecurityConfig {
                                 "/api/categories",
                                 "/api/categories/**",
                                 "/api/organizations/catalog",
+                                // Exchange rates (units per 1 EUR) for showing prices in Lek.
+                                "/api/rates",
                                 // Follower count of a public shop; a signed-in caller
                                 // also learns whether they follow it (ShopFollowController).
                                 "/api/organizations/*/follow",

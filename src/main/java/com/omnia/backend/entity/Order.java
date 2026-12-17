@@ -80,6 +80,10 @@ public class Order {
     )
     private BigDecimal totalAmount;
 
+    /** Lek per 1 EUR when the order was created; NULL on orders from before the rate was kept. */
+    @Column(name = "lek_rate", precision = 12, scale = 4)
+    private BigDecimal lekRate;
+
     @Builder.Default
     @Column(
             name = "subtotal_amount",

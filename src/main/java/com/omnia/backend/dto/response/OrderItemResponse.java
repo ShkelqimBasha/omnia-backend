@@ -24,6 +24,9 @@ public class OrderItemResponse {
 
     private BigDecimal unitPrice;
 
+    /** Lek-priced product: the Lek unit price the buyer saw when ordering; null for a euro-priced one. */
+    private BigDecimal unitPriceLek;
+
     private Integer quantity;
 
     private BigDecimal subtotal;

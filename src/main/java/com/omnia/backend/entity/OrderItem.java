@@ -42,6 +42,10 @@ public class OrderItem {
     @Column(name = "unit_price", nullable = false, precision = 10, scale = 2)
     private BigDecimal unitPrice;
 
+    /** Lek-priced product: the Lek unit price the buyer saw when ordering; NULL for a euro-priced one. */
+    @Column(name = "unit_price_lek", precision = 12, scale = 2)
+    private BigDecimal unitPriceLek;
+
     @Column(nullable = false)
     private Integer quantity;
 

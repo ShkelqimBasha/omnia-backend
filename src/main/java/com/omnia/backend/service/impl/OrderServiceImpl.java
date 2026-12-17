@@ -52,6 +52,9 @@ public class OrderServiceImpl implements OrderService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private CartReminders cartReminders;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ExchangeRates exchangeRates;
+
 
     private final OrderRepository orderRepository;
     private final OrderStatusHistoryRepository
@@ -142,6 +145,7 @@ public class OrderServiceImpl implements OrderService {
                 .shippingFee(BigDecimal.ZERO)
                 .discountAmount(BigDecimal.ZERO)
                 .couponCode(couponCode)
+                .lekRate(exchangeRates == null ? null : exchangeRates.lekRate())
                 .status(OrderStatus.PENDING)
                 .build();
 
@@ -192,6 +196,7 @@ public class OrderServiceImpl implements OrderService {
                                     com.omnia.backend.catalog.ListingRules.kindOf(product),
                                     size))
                     .unitPrice(unitPrice)
+                    .unitPriceLek(com.omnia.backend.catalog.LekPricing.unitPriceLek(product))
                     .quantity(itemRequest.getQuantity())
                     .subtotal(subtotal)
                     .build();

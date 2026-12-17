@@ -35,6 +35,17 @@ public class ProductResponse {
      */
     private boolean priceOnRequest;
 
+    /**
+     * "EUR" or "ALL": the currency the seller set the price in. "ALL": priceLek (and
+     * discountPriceLek) is the fixed amount to show in Lek, and price / discountPrice are its euro
+     * value at the daily rate. "EUR": price / discountPrice are fixed and the Lek fields are null.
+     */
+    private String priceCurrency;
+
+    private BigDecimal priceLek;
+
+    private BigDecimal discountPriceLek;
+
     private Integer stock;
 
     private String brand;

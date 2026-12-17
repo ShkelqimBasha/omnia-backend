@@ -106,6 +106,21 @@ public class Product {
     @Builder.Default
     private boolean priceOnRequest = false;
 
+    /**
+     * "EUR" or "ALL": the currency the seller set the price in. With "ALL" priceLek (and
+     * discountPriceLek) never moves and price / discountPrice follow the daily rate (see LekPricing).
+     */
+    @Column(name = "price_currency", nullable = false, length = 3)
+    @Builder.Default
+    private String priceCurrency = "EUR";
+
+    /** The price in Lek as the seller typed it; null for a euro-priced product. */
+    @Column(name = "price_lek", precision = 12, scale = 2)
+    private BigDecimal priceLek;
+
+    @Column(name = "discount_price_lek", precision = 12, scale = 2)
+    private BigDecimal discountPriceLek;
+
     @Column(nullable = false)
     private Integer stock;
 

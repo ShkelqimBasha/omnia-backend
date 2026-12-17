@@ -16,6 +16,9 @@ public class FavoriteMapper {
                 .discountPrice(com.omnia.backend.catalog.Pricing.validDiscount(
                         favorite.getProduct().getPrice(), favorite.getProduct().getDiscountPrice()))
                 .priceOnRequest(favorite.getProduct().isPriceOnRequest())
+                .priceCurrency(com.omnia.backend.catalog.LekPricing.currencyOf(favorite.getProduct()))
+                .priceLek(com.omnia.backend.catalog.LekPricing.priceLekOf(favorite.getProduct()))
+                .discountPriceLek(com.omnia.backend.catalog.LekPricing.discountPriceLekOf(favorite.getProduct()))
                 .category(favorite.getProduct().getCategory().getName())
                 .status(favorite.getProduct().getStatus().name())
                 .imageUrl(ProductMapper.primaryImageUrl(favorite.getProduct()))

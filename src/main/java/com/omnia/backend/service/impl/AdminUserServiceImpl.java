@@ -405,6 +405,9 @@ public class AdminUserServiceImpl
         validateLastPlatformAdministrator(targetUser, UserStatus.INACTIVE);
         targetUser.setStatus(UserStatus.INACTIVE);
         targetUser.setDeletedAt(java.time.LocalDateTime.now());
+        // A deleted account must not keep its e-mail, username or Google identity: the person could
+        // never register again with them (the rows are hidden, the unique keys still hold).
+        if (accountDeletionService != null) accountDeletionService.releaseIdentity(targetUser);
         userRepository.saveAndFlush(targetUser);
         refreshTokenService.revokeAllUserTokens(targetUser.getId());
     }
@@ -637,5 +640,11 @@ public class AdminUserServiceImpl
                     "Sort direction must be asc or desc"
             );
         };
+    }
+    private AccountDeletionService accountDeletionService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setAccountDeletionService(AccountDeletionService accountDeletionService) {
+        this.accountDeletionService = accountDeletionService;
     }
 }

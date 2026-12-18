@@ -108,6 +108,19 @@ public class AccountDeletionService {
         if (shopFollows != null) shopFollows.forgetUser(user.getId());
     }
 
+    /**
+     * Releases what ties a deleted account to a person: the e-mail, username and Google identity become free
+     * for a new registration, tokens and settings go. Used by the admin delete; the caller saves the user.
+     */
+    public void releaseIdentity(User user) {
+        anonymise(user);
+        passwordResetTokenRepository.deleteByUserId(user.getId());
+        emailVerificationTokenRepository.deleteByUserId(user.getId());
+        userSettingsRepository.findById(user.getId())
+                .ifPresent(userSettingsRepository::delete);
+        if (shopFollows != null) shopFollows.forgetUser(user.getId());
+    }
+
     private void verifyConfirmation(User user, DeleteAccountRequest body) {
 
         String password = body.getCurrentPassword();
@@ -164,7 +177,7 @@ public class AccountDeletionService {
         Long id = user.getId();
 
         user.setStatus(UserStatus.INACTIVE);
-        user.setDeletedAt(LocalDateTime.now());
+        if (user.getDeletedAt() == null) user.setDeletedAt(LocalDateTime.now());
         user.setEmail("deleted-" + id + "@" + DELETED_EMAIL_DOMAIN);
         user.setUsername("deleted_" + id);
         user.setFirstName("Përdorues");

@@ -92,7 +92,30 @@ class GoogleAuth34Test {
         assertEquals(role,user.getRole()); assertEquals("uid",user.getGoogleUid34());
         assertEquals(UserStatus.ACTIVE,user.getStatus()); assertTrue(user.getEmailVerified());
         assertEquals("random-hash",user.getPasswordHash());
-        assertTrue(user.getUsername().startsWith("Buyer_"));
+        assertEquals("Buyer",user.getUsername());
+    }
+    @Test void takenNameGetsTheFirstFreeNumberNotARandomTail() {
+        when(users.existsByUsername("cimi")).thenReturn(true);
+        when(users.existsByUsername("cimi2")).thenReturn(true);
+        assertEquals("cimi3",service.freeUsername("cimi"));
+        assertEquals("Buyer",service.freeUsername("Buyer"));
+    }
+    @Test void newGoogleAccountIsAnnouncedToTheAdmins() {
+        NotificationWriter writer=mock(NotificationWriter.class);
+        service.setNotificationWriter(writer);
+        when(roles.findByName("USER")).thenReturn(Optional.of(mock(Role.class)));
+        when(passwords.encode(anyString())).thenReturn("random-hash");
+        when(users.saveAndFlush(any())).thenAnswer(invocation->invocation.getArgument(0));
+        service.authenticate("token",true);
+        verify(writer).user(any(User.class));
+    }
+    @Test void returningGoogleUserIsNotAnnouncedAgain() {
+        NotificationWriter writer=mock(NotificationWriter.class);
+        service.setNotificationWriter(writer);
+        User user=existing(UserStatus.ACTIVE);
+        when(jwt.generateToken(user.getEmail())).thenReturn("access");
+        service.authenticate("token",false);
+        verifyNoInteractions(writer);
     }
     private User existing(UserStatus status) {
         User user=User.builder().email("buyer@example.com").googleUid34("uid")

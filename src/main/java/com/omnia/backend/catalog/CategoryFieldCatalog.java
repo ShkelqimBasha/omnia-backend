@@ -421,7 +421,11 @@ public final class CategoryFieldCatalog {
                 select("balcony", "Ballkon", false, YES_NO),
                 select("heating", "Ngrohja", false, HEATING),
                 select("documents", "Dokumentacioni", false, DOCUMENTS),
-                select("publisher", "Publikuesi", false, PUBLISHERS)));
+                select("publisher", "Publikuesi", false, PUBLISHERS),
+                // The exact point on the map, when the agent sets one (otherwise only "location",
+                // the area's name). Bounds cover Albania and Kosovo with a little room.
+                point("latitude", "Pika në hartë: gjerësia", "39", "43.5"),
+                point("longitude", "Pika në hartë: gjatësia", "18.5", "22")));
     }
 
     private CategoryFieldCatalog() {
@@ -457,6 +461,12 @@ public final class CategoryFieldCatalog {
                                         List<Option> options) {
         return new CategoryField(key, label, FieldType.SELECT, required, options,
                 null, null, null, null, true);
+    }
+
+    /** Optional map coordinate: a number shown on the listing's map, not offered as a filter. */
+    private static CategoryField point(String key, String label, String min, String max) {
+        return new CategoryField(key, label, FieldType.NUMBER, false, List.of(), null,
+                new BigDecimal(min), new BigDecimal(max), null, false);
     }
 
     private static CategoryField number(String key, String label, boolean required,

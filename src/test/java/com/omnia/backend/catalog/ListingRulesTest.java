@@ -80,6 +80,21 @@ class ListingRulesTest {
     }
 
     @Test
+    void aPropertyMayCarryItsPointOnTheMap() {
+        Map<String, Object> flat = new HashMap<>(Map.of(
+                "dealType", "SALE", "propertyType", "APARTMENT", "location", "Fresk", "areaM2", 121,
+                "latitude", "41.345678", "longitude", 19.8431));
+        ListingRules.NormalizedListing listing = ListingRules.normalize(CategoryKind.PROPERTY, flat, null);
+        assertEquals(new java.math.BigDecimal("41.345678"), listing.attributes().get("latitude"));
+        assertEquals(new java.math.BigDecimal("19.8431"), listing.attributes().get("longitude"));
+        // The point is optional and never a filter; a point far from the region is refused.
+        assertFalse(CategoryFieldCatalog.field(CategoryKind.PROPERTY, "latitude").orElseThrow().filterable());
+        assertFalse(CategoryFieldCatalog.field(CategoryKind.PROPERTY, "longitude").orElseThrow().required());
+        flat.put("latitude", 52.5);
+        assertThrows(IllegalArgumentException.class, () -> ListingRules.normalize(CategoryKind.PROPERTY, flat, null));
+    }
+
+    @Test
     void labelsAreAlbanian() {
         assertEquals("Kilometrat", CategoryFieldCatalog.field(CategoryKind.CAR, "mileageKm").orElseThrow().label());
         assertEquals("Me qira", CategoryFieldCatalog.field(CategoryKind.PROPERTY, "dealType").orElseThrow()

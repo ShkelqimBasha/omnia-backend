@@ -28,6 +28,25 @@ public class GoogleAuthService34 {
     public void setTwoFactor(com.omnia.backend.security.twofactor.TwoFactorService twoFactor) {
         this.twoFactor = twoFactor;
     }
+    private NotificationWriter notificationWriter;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setNotificationWriter(NotificationWriter notificationWriter) {
+        this.notificationWriter = notificationWriter;
+    }
+
+    /**
+     * The Google name as a username ("cimi"); when it is taken, the first free "cimi2", "cimi3"...
+     * A random suffix only as the last resort: the username is shown on the site and in reviews.
+     */
+    String freeUsername(String label) {
+        if (!users.existsByUsername(label)) return label;
+        for (int n = 2; n <= 50; n++) {
+            if (!users.existsByUsername(label + n)) return label + n;
+        }
+        return label + "_" + UUID.randomUUID().toString().substring(0, 8);
+    }
+
     public GoogleAuthService34(GoogleTokenVerifier34 verifier, UserRepository users,
             RoleRepository roles, PasswordEncoder passwords, JwtService jwt,
             RefreshTokenService refresh) {
@@ -58,12 +77,14 @@ public class GoogleAuthService34 {
             if (label.isBlank() || label.equals("_")) label="google";
             label=label.substring(0,Math.min(70,label.length()));
             user = User.builder().firstName(name.substring(0, Math.min(100,name.length())))
-                    .lastName("").username(label+"_"+UUID.randomUUID().toString().substring(0,8))
+                    .lastName("").username(freeUsername(label))
                     .email(identity.email()).emailVerified(true).status(UserStatus.ACTIVE)
                     .role(roles.findByName("USER").orElseThrow(() -> new IllegalStateException("Default role missing")))
                     .passwordHash(passwords.encode(UUID.randomUUID().toString().replace("-", "")+UUID.randomUUID().toString().replace("-", "")))
                     .googleUid34(identity.uid()).build();
             user = users.saveAndFlush(user);
+            // The platform admins hear of a new account, as they do for an e-mail registration.
+            if (notificationWriter != null) notificationWriter.user(user);
         }
         if (user.getStatus() != UserStatus.ACTIVE || !Boolean.TRUE.equals(user.getEmailVerified())
                 || !user.getEmail().equalsIgnoreCase(identity.email()))

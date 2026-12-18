@@ -2418,6 +2418,29 @@ class OrderServiceImplTest {
         );
     }
     @Test
+    void cancelMyOrder_shouldRejectConfirmedCashOrder() {
+        for (OrderStatus status : new OrderStatus[]{OrderStatus.CONFIRMED, OrderStatus.PROCESSING}) {
+            Order confirmed = Order.builder()
+                    .id(72L)
+                    .user(currentUser)
+                    .status(status)
+                    .totalAmount(new BigDecimal("84.00"))
+                    .build();
+            when(userRepository.findByEmail("shkelqim@example.com"))
+                    .thenReturn(Optional.of(currentUser));
+            when(orderRepository.findById(72L)).thenReturn(Optional.of(confirmed));
+
+            IllegalArgumentException exception = assertThrows(
+                    IllegalArgumentException.class,
+                    () -> orderService.cancelMyOrder(72L));
+
+            assertTrue(exception.getMessage().contains("konfirmuar"));
+            assertEquals(status, confirmed.getStatus());
+        }
+        verify(orderRepository, never()).save(any(Order.class));
+    }
+
+    @Test
     void cancelMyOrder_shouldRejectShippedOrder() {
 
         Order shippedOrder = Order.builder()

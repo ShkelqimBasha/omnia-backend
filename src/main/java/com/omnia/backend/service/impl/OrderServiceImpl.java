@@ -355,6 +355,20 @@ public class OrderServiceImpl implements OrderService {
             );
         }
 
+        // A cash-on-delivery order is the buyer's to cancel only until the seller confirms it. After
+        // that the shop is preparing it: the seller, Omnia, or the courier (a failed delivery that
+        // returns to the shop) cancel it. Online payments keep their own rule (PayPalOrderGuard).
+        if (currentStatus != OrderStatus.PENDING) {
+            boolean paidOnline = paymentRepository.findByOrderId(order.getId())
+                    .map(payment -> payment.getMethod() != PaymentMethod.CASH_ON_DELIVERY)
+                    .orElse(false);
+            if (!paidOnline) {
+                throw new IllegalArgumentException(
+                        "Porosia është konfirmuar dhe nuk anulohet më nga këtu. Kontakto shitësin ose Omnia-n."
+                );
+            }
+        }
+
         List<OrderItem> items =
                 orderItemRepository.findByOrderId(
                         order.getId()

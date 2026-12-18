@@ -98,6 +98,20 @@ class AdminUserServiceImplTest {
     }
 
     @Test
+    void deleteUser_ReleasesTheIdentitySoTheEmailCanRegisterAgain() {
+        AccountDeletionService deletion = org.mockito.Mockito.mock(AccountDeletionService.class);
+        adminUserService.setAccountDeletionService(deletion);
+        User targetUser = createUser(2L, "target-user", "USER");
+        when(userRepository.findById(2L))
+                .thenReturn(Optional.of(targetUser));
+
+        adminUserService.deleteUser(2L);
+
+        verify(deletion).releaseIdentity(targetUser);
+        verify(userRepository).saveAndFlush(targetUser);
+    }
+
+    @Test
     void deleteUser_WithOwnAccount_ShouldBeRejected() {
         when(userRepository.findById(1L))
                 .thenReturn(Optional.of(currentAdmin));

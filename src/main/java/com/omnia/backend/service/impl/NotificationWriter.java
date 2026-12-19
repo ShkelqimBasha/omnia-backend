@@ -34,7 +34,11 @@ public class NotificationWriter {
   }
  }
  /** Cars and properties are single listings (stock 1 by design), so they never get a low-stock notice. */
- public void low(Product p,String source){if(p==null||p.getStock()==null||p.getStock()<0||p.getStock()>=5)return;
+ /**
+  * "Pa stok": written only when a product has nothing left to sell (stock 0), not while it is merely low.
+  * The kind stays LOW_STOCK with quantity 0, which the web and the apps already show as out of stock.
+  */
+ public void low(Product p,String source){if(p==null||p.getStock()==null||p.getStock()!=0)return;
   if(com.omnia.backend.catalog.ListingRules.kindOf(p).allowsContact())return;
   write("stock:"+p.getId()+":"+source,"LOW_STOCK","USER","PRODUCT",p.getId(),p.getOrganization()==null?null:p.getOrganization().getId(),p.getName(),null,null,p.getStock(),null);}
  /** "Kontakto" / "Kërko vizitë": the seller's owners/admins (and platform admins), never the buyer. */

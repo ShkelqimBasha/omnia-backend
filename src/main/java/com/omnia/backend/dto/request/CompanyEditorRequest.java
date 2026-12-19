@@ -9,6 +9,8 @@ public class CompanyEditorRequest {
     @Email @Size(max=150) private String businessEmail;
     @Size(max=30) private String phone;
     @Size(max=500) private String address;
+    /** Instagram name, "@name" or the profile address; stored as the bare name. */
+    @Size(max=120) private String instagram;
     @NotBlank @Pattern(regexp="ACTIVE|INACTIVE|SUSPENDED") private String status;
     @NotNull @Positive private Long administratorUserId;
     @Positive private Long logoFileId;
@@ -17,6 +19,9 @@ public class CompanyEditorRequest {
     @DecimalMin("-180") @DecimalMax("180") private Double longitude;
     @com.fasterxml.jackson.annotation.JsonIgnore private boolean latitudeProvided;
     @com.fasterxml.jackson.annotation.JsonIgnore private boolean longitudeProvided;
+    /** Older apps do not send the field: then the stored name is kept. */
+    @com.fasterxml.jackson.annotation.JsonIgnore private boolean instagramProvided;
+    public void setInstagram(String value){instagram=value;instagramProvided=true;}
     public void setLatitude(Double value){latitude=value;latitudeProvided=true;}
     public void setLongitude(Double value){longitude=value;longitudeProvided=true;}
 

@@ -69,6 +69,9 @@ public class Organization {
     private String phone;
     @Column(length=500)
     private String address;
+    /** Instagram name of the shop, without "@" (V73). Shown on the shop and product pages. */
+    @Column(length=30)
+    private String instagram;
     @ManyToOne(fetch=FetchType.LAZY)
     @JoinColumn(name="primary_administrator_id")
     private User primaryAdministrator;

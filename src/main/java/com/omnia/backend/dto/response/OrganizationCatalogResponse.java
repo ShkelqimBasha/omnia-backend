@@ -26,4 +26,7 @@ public class OrganizationCatalogResponse {
 
     /** BUSINESS or PRIVATE ("Shitës privat"). */
     private String sellerType;
+
+    /** Instagram name without "@", or null. */
+    private String instagram;
 }

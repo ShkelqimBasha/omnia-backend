@@ -81,7 +81,7 @@ public class CompanyEditorService {
             company.setLogoFile(logo);
         }else if(logoId==null){company.setLogoFile(null);}
         company.setName(name);company.setEditorNameKey(name.toLowerCase(Locale.ROOT));company.setSlug(slug);company.setDescription(nullable(request.getDescription()));
-        company.setBusinessEmail(nullable(request.getBusinessEmail()));company.setPhone(nullable(request.getPhone()));company.setAddress(nullable(request.getAddress()));
+        company.setBusinessEmail(nullable(request.getBusinessEmail()));company.setPhone(nullable(request.getPhone()));company.setAddress(nullable(request.getAddress()));if(request.isInstagramProvided())company.setInstagram(instagramName(request.getInstagram()));
         if(locationProvided){company.setLatitude(request.getLatitude());company.setLongitude(request.getLongitude());}
         company.setStatus(OrganizationStatus.valueOf(request.getStatus()));company.setPrimaryAdministrator(selected);
         if(creating){company.setCreatedBy(actor);company.setEditorRevision(0L);}
@@ -99,10 +99,19 @@ public class CompanyEditorService {
     private CompanyEditorResponse response(Organization c){
         User admin=c.getPrimaryAdministrator();if(admin!=null)admin=users.findById(admin.getId()).orElse(null);return new CompanyEditorResponse(c.getId(),c.getName(),c.getSlug(),c.getDescription(),
             c.getBusinessEmail(),c.getPhone(),c.getAddress(),c.getLatitude(),c.getLongitude(),c.getStatus().name(),c.getLogoFile()==null?null:"/api/files/"+c.getLogoFile().getId(),
-            c.getLogoFile()==null?null:c.getLogoFile().getId(),admin==null?null:candidate(admin),c.getEditorRevision()==null?0:c.getEditorRevision());
+            c.getLogoFile()==null?null:c.getLogoFile().getId(),admin==null?null:candidate(admin),c.getEditorRevision()==null?0:c.getEditorRevision(),c.getInstagram());
     }
     private CompanyEditorResponse.Administrator candidate(User u){String name=(clean(u.getFirstName())+" "+clean(u.getLastName())).trim();
         return new CompanyEditorResponse.Administrator(u.getId(),name.isEmpty()?u.getUsername():name,u.getEmail());}
+    private static final java.util.regex.Pattern INSTAGRAM_LINK=java.util.regex.Pattern.compile("(?i)^(?:https?://)?(?:www\\.)?instagram\\.com/([A-Za-z0-9._]+).*$");
+    /** "@name", "name" or an instagram.com address -> the bare name; null when empty. */
+    static String instagramName(String raw){
+        String value=clean(raw);if(value.isEmpty())return null;
+        var link=INSTAGRAM_LINK.matcher(value);if(link.matches())value=link.group(1);
+        if(value.startsWith("@"))value=value.substring(1);
+        if(!value.matches("[A-Za-z0-9._]{2,30}"))throw new IllegalArgumentException("Emri i Instagramit nuk është i vlefshëm.");
+        return value;
+    }
     private static String clean(String s){return s==null?"":s.trim();}
     private static String nullable(String s){String clean=clean(s);return clean.isEmpty()?null:clean;}
 }

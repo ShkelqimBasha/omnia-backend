@@ -46,6 +46,19 @@ class CompanyEditorServiceTest {
     @Test void rejectsNonPlatformAdministrator(){when(current.hasPlatformAdminAccess(actor)).thenReturn(false);assertThrows(AccessDeniedException.class,()->service.save(9L,request));verify(organizations,never()).saveAndFlush(any());}
     @Test void rejectsNameConflict(){when(organizations.existsByNameIgnoreCaseAndIdNot("New name",9L)).thenReturn(true);assertThrows(ResourceAlreadyExistsException.class,()->service.save(9L,request));verify(organizations,never()).saveAndFlush(any());}
     @Test void rejectsSlugConflict(){when(organizations.existsBySlugIgnoreCaseAndIdNot("new-name",9L)).thenReturn(true);assertThrows(ResourceAlreadyExistsException.class,()->service.save(9L,request));verify(organizations,never()).saveAndFlush(any());}
+    @Test void instagramIsStoredAsTheBareName(){
+        assertEquals("sneakerlounge.al",CompanyEditorService.instagramName("@sneakerlounge.al"));
+        assertEquals("sneakerlounge.al",CompanyEditorService.instagramName("https://www.instagram.com/sneakerlounge.al/?hl=en"));
+        assertEquals("te.omnia",CompanyEditorService.instagramName(" te.omnia "));
+        assertNull(CompanyEditorService.instagramName("  "));
+        assertThrows(IllegalArgumentException.class,()->CompanyEditorService.instagramName("not a name!"));
+    }
+    @Test void aRequestWithoutInstagramKeepsTheStoredName(){
+        assertFalse(request.isInstagramProvided());
+        request.setInstagram("@shop.name");
+        assertTrue(request.isInstagramProvided());
+        assertEquals("shop.name",service.save(9L,request).instagram());
+    }
     @Test void rejectsStaleRevision(){request.setRevision(2L);assertThrows(ResourceAlreadyExistsException.class,()->service.save(9L,request));verify(organizations,never()).saveAndFlush(any());}
     @Test void rejectsMissingRevisionOnEdit(){request.setRevision(null);assertThrows(ResourceAlreadyExistsException.class,()->service.save(9L,request));}
     @Test void rejectsUnverifiedAdministrator(){selected.setEmailVerified(false);assertThrows(ResourceAlreadyExistsException.class,()->service.save(9L,request));verify(members,never()).saveAndFlush(any());}

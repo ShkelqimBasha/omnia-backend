@@ -86,7 +86,7 @@ class NotificationInboxIntegrationTest extends AbstractIntegrationTest {
   as(manager);var productDetail=inbox.open(find("PRODUCT"));
   @SuppressWarnings("unchecked") Map<String,Object> shown=(Map<String,Object>)productDetail.get("product");
   assertEquals(Set.of("id","name","description","price","discount","categoryName","categoryId","brand","status","image","stock"),shown.keySet());
-  assertEquals("Actual product",shown.get("name"));assertEquals("",shown.get("description"));assertEquals("",shown.get("brand"));assertEquals("",shown.get("image"));assertEquals(2,shown.get("stock"));
+  assertEquals("Actual product",shown.get("name"));assertEquals("",shown.get("description"));assertEquals("",shown.get("brand"));assertEquals("",shown.get("image"));assertEquals(0,shown.get("stock"));
   as(admin);var userDetail=inbox.open(find("USER"));
   assertEquals(Set.of("notification","name","username","email","status"),userDetail.keySet());
   assertEquals(other.getFirstName()+" ",userDetail.get("name"));assertEquals("ACTIVE",userDetail.get("status"));

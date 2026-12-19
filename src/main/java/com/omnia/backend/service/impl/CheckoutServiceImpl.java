@@ -547,6 +547,14 @@ public class CheckoutServiceImpl
             paymentRepository.save(payment);
 
             if (notificationWriter != null) notificationWriter.order(savedOrder);
+            // A sale that takes the last piece: the shop hears that the product is out of stock.
+            if (notificationWriter != null) {
+                java.util.Set<Long> told = new java.util.HashSet<>();
+                for (PreparedItem sold : draft.items) {
+                    if (sold.product() != null && told.add(sold.product().getId()))
+                        notificationWriter.low(sold.product(), "order:" + savedOrder.getId());
+                }
+            }
 
             eventPublisher.publishEvent(
                     new OrderStatusChangedEvent(

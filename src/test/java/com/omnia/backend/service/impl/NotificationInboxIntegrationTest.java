@@ -28,7 +28,7 @@ class NotificationInboxIntegrationTest extends AbstractIntegrationTest {
   em.persist(OrganizationMember.builder().organization(org).user(manager).membershipRole(OrganizationMemberRole.ADMIN).status(OrganizationMemberStatus.ACTIVE).build());
   order=Order.builder().user(buyer).organization(org).organizationName(org.getName()).totalAmount(new BigDecimal("150.00")).status(OrderStatus.PENDING).build();em.persist(order);
   Category cat=Category.builder().name("Notification fixtures").status(CategoryStatus.ACTIVE).build();em.persist(cat);
-  product=Product.builder().organization(org).category(cat).name("Actual product").price(BigDecimal.TEN).stock(2).status(ProductStatus.ACTIVE).build();em.persist(product);em.flush();
+  product=Product.builder().organization(org).category(cat).name("Actual product").price(BigDecimal.TEN).stock(0).status(ProductStatus.ACTIVE).build();em.persist(product);em.flush();
  }
  private void as(User u){when(current.requireCurrentUser()).thenReturn(u);when(current.hasPlatformAdminAccess(u)).thenReturn(u.getRole().getName().equals("ADMIN")||u.getRole().getName().equals("SUPER_ADMIN"));}
  private long find(String type){return inbox.list("all",0).items().stream().filter(n->n.targetType().equals(type)).findFirst().orElseThrow().id();}
@@ -73,11 +73,11 @@ class NotificationInboxIntegrationTest extends AbstractIntegrationTest {
   assertTrue(inbox.list("all",0).items().stream().noneMatch(n->n.targetType().equals("SERVER")));
  }
  @Test void blockedActorIsRejectedBeforeReadingNotificationData(){writer.order(order);buyer.setStatus(UserStatus.BANNED);em.flush();as(buyer);assertThrows(AccessDeniedException.class,()->inbox.list("all",0));}
- @Test void lowStockThresholdIncludesZeroButNotHealthyInventory(){writer.low(product,"edit:4");product.setStock(0);writer.low(product,"edit:5");product.setStock(5);writer.low(product,"edit:6");as(manager);assertEquals(2,inbox.list("all",0).items().size());}
+ @Test void stockNoticeIsOnlyForSoldOutProducts(){product.setStock(4);writer.low(product,"edit:4");product.setStock(1);writer.low(product,"edit:4b");product.setStock(0);writer.low(product,"edit:5");product.setStock(5);writer.low(product,"edit:6");as(manager);assertEquals(1,inbox.list("all",0).items().size());}
  @Test void carsAndPropertiesNeverGetLowStockNotices(){
   for(com.omnia.backend.enums.CategoryKind kind:List.of(com.omnia.backend.enums.CategoryKind.CAR,com.omnia.backend.enums.CategoryKind.PROPERTY)){
    Category c=Category.builder().name("Single listings "+kind).kind(kind).status(CategoryStatus.ACTIVE).build();em.persist(c);
-   Product single=Product.builder().organization(org).category(c).name("Single "+kind).price(BigDecimal.TEN).stock(1).status(ProductStatus.ACTIVE).build();em.persist(single);em.flush();
+   Product single=Product.builder().organization(org).category(c).name("Single "+kind).price(BigDecimal.TEN).stock(0).status(ProductStatus.ACTIVE).build();em.persist(single);em.flush();
    writer.low(single,"edit:"+kind);}
   as(manager);assertEquals(0,inbox.list("all",0).items().size());}
  @Test void inboxRowsRollBackWithTheBusinessTransaction(){writer.order(order);as(buyer);long recipient=buyer.getId();assertEquals(1,inbox.list("all",0).items().size());TestTransaction.flagForRollback();TestTransaction.end();assertEquals(0L,jdbc.queryForObject("SELECT COUNT(*) FROM notification_inbox WHERE recipient_id=?",Long.class,recipient));}

@@ -207,6 +207,8 @@ public class AuthController {
 
             return ResponseEntity
                     .status(HttpStatus.FOUND)
+                    .header("Cache-Control", "no-store")
+                    .header("Referrer-Policy", "no-referrer")
                     .location(webLink)
                     .build();
         }
@@ -222,6 +224,8 @@ public class AuthController {
 
         return ResponseEntity
                 .status(HttpStatus.FOUND)
+                .header("Cache-Control", "no-store")
+                .header("Referrer-Policy", "no-referrer")
                 .location(appLink)
                 .build();
     }

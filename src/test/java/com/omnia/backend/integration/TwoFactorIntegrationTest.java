@@ -169,6 +169,76 @@ class TwoFactorIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void secretsAreEncryptedAtRestAndLegacyPlaintextRowsAreUpgraded() throws Exception {
+        User user = createUser();
+        String token = login(user.getEmail()).path("accessToken").asText();
+
+        String secret = json(mockMvc.perform(post("/api/auth/2fa/setup")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString()).path("secret").asText();
+
+        String storedAfterSetup = jdbcTemplate.queryForObject(
+                "SELECT secret FROM user_two_factor WHERE user_id = ?", String.class, user.getId());
+        assertThat(storedAfterSetup).startsWith("enc:v1:");
+        assertThat(storedAfterSetup).doesNotContain(secret);
+
+        // Simulate a legacy unencrypted row written before V74 encryption rolled out.
+        User legacyUser = createUser();
+        String legacySecret = Totp.newSecret();
+        jdbcTemplate.update("INSERT INTO user_two_factor (user_id, secret, enabled_at, last_used_step, created_at) "
+                + "VALUES (?, ?, NOW(6), 0, NOW(6))", legacyUser.getId(), legacySecret);
+
+        String challenge = login(legacyUser.getEmail()).path("challengeToken").asText();
+        String code = Totp.code(legacySecret, Totp.stepAt(System.currentTimeMillis() / 1000));
+        verify(challenge, code, false);
+
+        String upgraded = jdbcTemplate.queryForObject(
+                "SELECT secret FROM user_two_factor WHERE user_id = ?", String.class, legacyUser.getId());
+        assertThat(upgraded).startsWith("enc:v1:");
+        assertThat(upgraded).doesNotContain(legacySecret);
+    }
+
+    @Test
+    void disableLocksOutAfterRepeatedWrongCodes() throws Exception {
+        User user = createUser();
+        String token = login(user.getEmail()).path("accessToken").asText();
+        String secret = json(mockMvc.perform(post("/api/auth/2fa/setup")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString()).path("secret").asText();
+        mockMvc.perform(post("/api/auth/2fa/enable")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("code",
+                                Totp.code(secret, Totp.stepAt(System.currentTimeMillis() / 1000))))))
+                .andExpect(status().isOk());
+
+        for (int i = 0; i < 10; i++) {
+            mockMvc.perform(post("/api/auth/2fa/disable")
+                            .header("Authorization", "Bearer " + token)
+                            .header("X-Forwarded-For", "198.51.100." + (10 + i))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(Map.of("code", "000000"))))
+                    .andExpect(status().isBadRequest());
+        }
+
+        mockMvc.perform(post("/api/auth/2fa/disable")
+                        .header("Authorization", "Bearer " + token)
+                        .header("X-Forwarded-For", "198.51.100.99")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("code", "000000"))))
+                .andExpect(status().isTooManyRequests());
+
+        mockMvc.perform(post("/api/auth/2fa/recovery-codes")
+                        .header("Authorization", "Bearer " + token)
+                        .header("X-Forwarded-For", "198.51.100.100")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("code", "000000"))))
+                .andExpect(status().isTooManyRequests());
+    }
+
+    @Test
     void statusNeedsASignedInUser() throws Exception {
         mockMvc.perform(get("/api/auth/2fa/status")).andExpect(status().isUnauthorized());
         mockMvc.perform(post("/api/auth/2fa/setup")).andExpect(status().isUnauthorized());

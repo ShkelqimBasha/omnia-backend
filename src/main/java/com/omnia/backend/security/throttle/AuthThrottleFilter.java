@@ -32,7 +32,8 @@ public class AuthThrottleFilter extends OncePerRequestFilter {
     static final Rule PASSWORD = new Rule("password", 30, Duration.ofMinutes(10));
     static final Rule REFRESH = new Rule("refresh", 300, Duration.ofMinutes(1));
     static final Rule COUPON = new Rule("coupon", 60, Duration.ofMinutes(1));
-    static final Rule PRODUCT_VIEW = new Rule("product-view", 60, Duration.ofMinutes(1));
+    // The website reports every visitor's views from its own server, so this counts them all together.
+    static final Rule PRODUCT_VIEW = new Rule("product-view", 600, Duration.ofMinutes(1));
     static final Rule SEO_FACETS = new Rule("seo-facets", 120, Duration.ofMinutes(1));
 
     private static final String COUPON_PREFIX = "/api/coupons/";

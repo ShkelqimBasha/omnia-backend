@@ -1,0 +1,11 @@
+# Findings accepted by the owner on 2026-12-21. Add a line only with a reason.
+#
+# Both are in spring-webmvc 6.2.19. The open-source fix exists only in
+# Spring Framework 7.0.9 (Spring Boot 4). Remove both lines after that upgrade,
+# and review them before using XSLT views or Server-Sent Events in this app.
+
+# Needs XsltView with a "/**" mapping that renders a view. The app has no XSLT views.
+CVE-2026-47884
+
+# Needs Server-Sent Events together with view fragments. The app uses neither.
+CVE-2026-47890

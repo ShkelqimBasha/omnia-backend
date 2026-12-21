@@ -26,6 +26,10 @@ class VisitServiceTest {
         assertNull(VisitService.cleanPath("/paneli"));
         assertNull(VisitService.cleanPath("/paneli/admin"));
         assertNull(VisitService.cleanPath("/api/health"));
+        assertNull(VisitService.cleanPath("/porosite/OM-123"));
+        assertNull(VisitService.cleanPath("/llogaria"));
+        assertNull(VisitService.cleanPath("/fjalekalimi/rivendos"));
+        assertEquals("/hyr", VisitService.cleanPath("/hyr"));
         assertNull(VisitService.cleanPath("produkt/85"));
         assertNull(VisitService.cleanPath("/a b<script>"));
         assertNull(VisitService.cleanPath("/" + "a".repeat(VisitService.MAX_PATH)));

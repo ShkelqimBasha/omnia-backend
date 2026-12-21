@@ -13,8 +13,12 @@ public record VisitStatisticsResponse(
         /* A visitor is counted once per day: the same person on two days counts twice. */
         long visitors,
         long views,
+        /* Orders since the first recorded visit in the period, admins' own left out. */
         long orders,
+        /* Who placed them, once per day like visitors (an order split by shop is one buyer). */
+        long buyers,
         List<Day> daily,
+        /* Pages other than products, which have their own list. */
         List<Page> topPages,
         List<ProductViews> topProducts,
         List<Source> sources

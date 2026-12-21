@@ -13,7 +13,6 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
-import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDate;
@@ -22,6 +21,7 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
@@ -50,6 +50,13 @@ public class VisitService {
 
     private static final Logger log = LoggerFactory.getLogger(VisitService.class);
     private static final ZoneId TIRANA = ZoneId.of("Europe/Tirane");
+    /*
+     * The panels (staff work), what is not a page, and a person's own pages: their addresses can
+     * hold an order number or a one-time code, which has no place in statistics.
+     */
+    private static final List<String> NOT_COUNTED = List.of(
+            "/paneli", "/api", "/_next", "/offline", "/llogaria", "/porosite", "/mesazhet", "/njoftimet",
+            "/pagesa", "/verifiko", "/hyr/verifiko", "/hyr/shtuar", "/fjalekalimi", "/fshi-llogarine");
     private static final Pattern PATH = Pattern.compile("^/[\\p{L}\\p{N}/_.~%-]*$");
     private static final Pattern PRODUCT = Pattern.compile("^/produkt/(\\d{1,18})$");
     private static final Pattern VISITOR = Pattern.compile("^[0-9a-f]{32,64}$");
@@ -81,9 +88,8 @@ public class VisitService {
         if (cut >= 0) path = path.substring(0, cut);
         if (path.length() > 1 && path.endsWith("/")) path = path.substring(0, path.length() - 1);
         if (path.isEmpty() || path.length() > MAX_PATH || !PATH.matcher(path).matches()) return null;
-        // The panels are the staff's own work, and /api and /_next are not pages.
-        if (path.equals("/paneli") || path.startsWith("/paneli/")
-                || path.startsWith("/api/") || path.startsWith("/_next/")) return null;
+        for (String prefix : NOT_COUNTED)
+            if (path.equals(prefix) || path.startsWith(prefix + "/")) return null;
         return path;
     }
 
@@ -126,7 +132,7 @@ public class VisitService {
             db.update(
                     "INSERT INTO page_views (day, viewed_at, visitor_hash, path, product_id, source) VALUES (?,?,?,?,?,?)",
                     java.sql.Date.valueOf(day),
-                    Timestamp.valueOf(LocalDateTime.now(clock.withZone(ZoneOffset.UTC))),
+                    LocalDateTime.now(clock.withZone(ZoneOffset.UTC)),
                     hash, path, productIdOf(path), source);
             return true;
         } catch (RuntimeException e) {
@@ -170,7 +176,7 @@ public class VisitService {
         LocalDate from = today.minusDays(days - 1L);
         java.sql.Date sqlToday = java.sql.Date.valueOf(today), sqlFrom = java.sql.Date.valueOf(from);
 
-        java.sql.Date first = db.queryForObject("SELECT MIN(day) FROM page_views", java.sql.Date.class);
+        LocalDateTime first = db.queryForObject("SELECT MIN(viewed_at) FROM page_views", LocalDateTime.class);
 
         Map<LocalDate, long[]> perDay = new HashMap<>();
         db.query(
@@ -189,7 +195,7 @@ public class VisitService {
 
         List<VisitStatisticsResponse.Page> pages = db.query(
                 "SELECT path, COUNT(DISTINCT day, visitor_hash) v, COUNT(*) n FROM page_views"
-                        + " WHERE day>=? AND day<=? GROUP BY path ORDER BY n DESC, path LIMIT " + TOP,
+                        + " WHERE day>=? AND day<=? AND product_id IS NULL GROUP BY path ORDER BY n DESC, path LIMIT " + TOP,
                 (rs, i) -> new VisitStatisticsResponse.Page(rs.getString(1), rs.getLong(2), rs.getLong(3)),
                 sqlFrom, sqlToday);
 
@@ -211,13 +217,28 @@ public class VisitService {
                 (rs, i) -> new VisitStatisticsResponse.Source(rs.getString(1), rs.getLong(2)),
                 sqlFrom, sqlToday);
 
-        // Orders created in the same days (order times are stored in UTC).
-        LocalDateTime fromUtc = from.atStartOfDay(TIRANA).withZoneSameInstant(ZoneOffset.UTC).toLocalDateTime();
-        Long orders = db.queryForObject(
-                "SELECT COUNT(*) FROM orders WHERE created_at>=?", Long.class, Timestamp.valueOf(fromUtc));
+        // Orders of the same days, but never from before the first recorded visit: those buyers were
+        // not counted as visitors. Admins are left out, as their visits are. Times are UTC.
+        long[] orders = {0};
+        Set<String> buyerDays = new HashSet<>();
+        if (first != null) {
+            LocalDateTime start = from.atStartOfDay(TIRANA).withZoneSameInstant(ZoneOffset.UTC).toLocalDateTime();
+            if (first.isAfter(start)) start = first;
+            db.query(
+                    "SELECT o.user_id, o.created_at FROM orders o JOIN users u ON u.id=o.user_id"
+                            + " LEFT JOIN roles r ON r.id=u.role_id"
+                            + " WHERE o.created_at>=? AND (r.name IS NULL OR r.name NOT IN ('ADMIN','SUPER_ADMIN'))",
+                    rs -> {
+                        orders[0]++;
+                        LocalDate day = rs.getObject(2, LocalDateTime.class).atOffset(ZoneOffset.UTC)
+                                .atZoneSameInstant(TIRANA).toLocalDate();
+                        buyerDays.add(rs.getLong(1) + "@" + day);
+                    },
+                    start);
+        }
 
         return new VisitStatisticsResponse(
-                days, first == null ? null : first.toLocalDate(), now[0], now[1], visitors, views,
-                orders == null ? 0 : orders, daily, pages, products, sources);
+                days, first == null ? null : first.atOffset(ZoneOffset.UTC).atZoneSameInstant(TIRANA).toLocalDate(),
+                now[0], now[1], visitors, views, orders[0], buyerDays.size(), daily, pages, products, sources);
     }
 }

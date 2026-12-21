@@ -4,10 +4,15 @@ import com.omnia.backend.dto.request.PageViewRequest;
 import com.omnia.backend.dto.response.VisitStatisticsResponse;
 import com.omnia.backend.entity.Category;
 import com.omnia.backend.entity.Organization;
+import com.omnia.backend.entity.Order;
 import com.omnia.backend.entity.Product;
+import com.omnia.backend.entity.Role;
+import com.omnia.backend.entity.User;
 import com.omnia.backend.enums.CategoryStatus;
 import com.omnia.backend.enums.OrganizationStatus;
+import com.omnia.backend.enums.OrderStatus;
 import com.omnia.backend.enums.ProductStatus;
+import com.omnia.backend.enums.UserStatus;
 import com.omnia.backend.integration.AbstractIntegrationTest;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
@@ -59,9 +64,10 @@ class VisitStatisticsIntegrationTest extends AbstractIntegrationTest {
         assertEquals(2, s.daily().get(6).visitors());
         assertEquals(0, s.daily().get(0).views());
 
-        assertEquals(page, s.topPages().get(0).path());
-        assertEquals(2, s.topPages().get(0).views());
-        assertEquals(2, s.topPages().get(0).visitors());
+        // Products have their own list.
+        assertEquals(1, s.topPages().size());
+        assertEquals("/", s.topPages().get(0).path());
+        assertEquals(1, s.topPages().get(0).views());
 
         assertEquals(1, s.topProducts().size());
         assertEquals("Atlete prove", s.topProducts().get(0).name());
@@ -76,6 +82,44 @@ class VisitStatisticsIntegrationTest extends AbstractIntegrationTest {
         assertEquals(0, jdbc.queryForObject(
                 "SELECT COUNT(*) FROM page_views WHERE visitor_hash IN (?,?)", Integer.class, A, B));
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM visit_salts", Integer.class));
+    }
+
+    @Test void conversionCountsBuyersSinceTheFirstVisitWithoutAdmins() {
+        jdbc.update("DELETE FROM page_views");
+        assertEquals(0, visits.statistics(30).orders());
+        assertNull(visits.statistics(30).since());
+
+        assertTrue(visits.record(new PageViewRequest("/", "DIRECT", A)));
+        VisitStatisticsResponse before = visits.statistics(30);
+        User buyer = user("USER"), admin = user("SUPER_ADMIN");
+        Organization shop = Organization.builder().name("Dyqan").slug("vo-" + UUID.randomUUID()).status(OrganizationStatus.ACTIVE).build();
+        em.persist(shop);
+        java.time.LocalDateTime now = java.time.LocalDateTime.now(java.time.ZoneOffset.UTC).plusSeconds(2);
+        order(buyer, shop, now);
+        order(buyer, shop, now);
+        order(admin, shop, now);
+        order(buyer, shop, now.minusDays(3));
+
+        VisitStatisticsResponse after = visits.statistics(30);
+        assertEquals(2, after.orders() - before.orders());
+        assertEquals(1, after.buyers() - before.buyers());
+    }
+
+    private User user(String roleName) {
+        var roles = em.createQuery("select r from Role r where r.name=:n", Role.class).setParameter("n", roleName).getResultList();
+        Role role = roles.isEmpty() ? Role.builder().name(roleName).build() : roles.get(0);
+        if (roles.isEmpty()) em.persist(role);
+        String id = "vz" + UUID.randomUUID().toString().replace("-", "");
+        User u = User.builder().role(role).username(id).email(id + "@example.test").firstName("V").passwordHash("unused").emailVerified(true).status(UserStatus.ACTIVE).build();
+        em.persist(u);
+        return u;
+    }
+
+    private void order(User user, Organization shop, java.time.LocalDateTime createdAt) {
+        Order o = Order.builder().user(user).organization(shop).organizationName(shop.getName()).totalAmount(BigDecimal.TEN).status(OrderStatus.PENDING).build();
+        em.persist(o);
+        em.flush();
+        jdbc.update("UPDATE orders SET created_at=? WHERE id=?", createdAt, o.getId());
     }
 
     @Test void recordingIsPublicAndReadingIsNot() throws Exception {

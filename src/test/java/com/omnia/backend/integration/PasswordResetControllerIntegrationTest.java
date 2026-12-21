@@ -82,7 +82,9 @@ class PasswordResetControllerIntegrationTest
                 .andExpect(header().string(
                         "Location",
                         "omnia://reset-password?token=abc-123_test"
-                ));
+                ))
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(header().string("Referrer-Policy", "no-referrer"));
     }
 
     @Test
@@ -96,7 +98,9 @@ class PasswordResetControllerIntegrationTest
                 .andExpect(header().string(
                         "Location",
                         "http://localhost:3000/fjalekalimi/rivendos?token=abc-123_test"
-                ));
+                ))
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(header().string("Referrer-Policy", "no-referrer"));
     }
 
     @Test

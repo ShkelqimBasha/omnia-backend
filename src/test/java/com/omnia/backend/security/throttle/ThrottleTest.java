@@ -67,10 +67,18 @@ class ThrottleTest {
     void onlyAuthAndCouponLookupsAreThrottled() {
         assertThat(AuthThrottleFilter.ruleFor("POST", "/api/auth/login")).isEqualTo(AuthThrottleFilter.LOGIN);
         assertThat(AuthThrottleFilter.ruleFor("POST", "/api/auth/google")).isEqualTo(AuthThrottleFilter.LOGIN);
+        assertThat(AuthThrottleFilter.ruleFor("POST", "/api/auth/2fa/verify")).isEqualTo(AuthThrottleFilter.LOGIN);
+        assertThat(AuthThrottleFilter.ruleFor("POST", "/api/auth/2fa/enable")).isEqualTo(AuthThrottleFilter.LOGIN);
+        assertThat(AuthThrottleFilter.ruleFor("POST", "/api/auth/2fa/disable")).isEqualTo(AuthThrottleFilter.LOGIN);
+        assertThat(AuthThrottleFilter.ruleFor("POST", "/api/auth/2fa/recovery-codes")).isEqualTo(AuthThrottleFilter.LOGIN);
         assertThat(AuthThrottleFilter.ruleFor("POST", "/api/auth/register")).isEqualTo(AuthThrottleFilter.REGISTER);
         assertThat(AuthThrottleFilter.ruleFor("POST", "/api/auth/forgot-password")).isEqualTo(AuthThrottleFilter.PASSWORD);
         assertThat(AuthThrottleFilter.ruleFor("GET", "/api/coupons/SUMMER10")).isEqualTo(AuthThrottleFilter.COUPON);
         assertThat(AuthThrottleFilter.ruleFor("GET", "/api/coupons/")).isNull();
+        assertThat(AuthThrottleFilter.ruleFor("POST", "/api/products/42/view")).isEqualTo(AuthThrottleFilter.PRODUCT_VIEW);
+        assertThat(AuthThrottleFilter.ruleFor("POST", "/api/products/abc/view")).isNull();
+        assertThat(AuthThrottleFilter.ruleFor("POST", "/api/products//view")).isNull();
+        assertThat(AuthThrottleFilter.ruleFor("GET", "/api/products/seo-facets")).isEqualTo(AuthThrottleFilter.SEO_FACETS);
         assertThat(AuthThrottleFilter.ruleFor("GET", "/api/auth/me")).isNull();
         assertThat(AuthThrottleFilter.ruleFor("GET", "/api/products")).isNull();
     }

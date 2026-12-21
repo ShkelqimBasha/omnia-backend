@@ -30,6 +30,20 @@ services:
     networks:
       - omnia-network
 
+    security_opt:
+      - no-new-privileges:true
+
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - SETGID
+      - SETUID
+
+    mem_limit: 2g
+    pids_limit: 256
+
     logging:
       driver: json-file
       options:
@@ -59,6 +73,7 @@ services:
       DB_PASSWORD: "${MYSQL_PASSWORD:?MYSQL_PASSWORD is required}"
 
       JWT_SECRET: "${JWT_SECRET:?JWT_SECRET is required}"
+      TOTP_ENCRYPTION_KEY: "${TOTP_ENCRYPTION_KEY:?TOTP_ENCRYPTION_KEY is required}"
 
       MAIL_USERNAME: "${MAIL_USERNAME:?MAIL_USERNAME is required}"
       MAIL_PASSWORD: "${MAIL_PASSWORD:?MAIL_PASSWORD is required}"
@@ -87,8 +102,18 @@ services:
     networks:
       - omnia-network
 
+    read_only: true
+    tmpfs:
+      - /tmp:size=128m,noexec,nosuid
+
     security_opt:
       - no-new-privileges:true
+
+    cap_drop:
+      - ALL
+
+    mem_limit: 1536m
+    pids_limit: 256
 
     stop_grace_period: 30s
 

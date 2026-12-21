@@ -148,7 +148,9 @@ public class SecurityConfig {
 
                         .requestMatchers(
                                 HttpMethod.POST,
-                                "/api/products/*/view"
+                                "/api/products/*/view",
+                                // One opened public page, sent by the web (VisitController). No personal data.
+                                "/api/visits"
                         )
                         .permitAll()
 

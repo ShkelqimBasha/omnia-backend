@@ -142,7 +142,9 @@ public class SecurityConfig {
                                 "/api/product-images/product/*",
                                 // Visible product reviews for guests (web). Hidden
                                 // reviews are filtered by ReviewService.
-                                "/api/reviews/product/*"
+                                "/api/reviews/product/*",
+                                // Guest order options, and a guest order by its random reference.
+                                "/api/guest-orders/*"
                         )
                         .permitAll()
 
@@ -150,7 +152,10 @@ public class SecurityConfig {
                                 HttpMethod.POST,
                                 "/api/products/*/view",
                                 // One opened public page, sent by the web (VisitController). No personal data.
-                                "/api/visits"
+                                "/api/visits",
+                                // Ordering without an account, and which payment ways a cart accepts.
+                                "/api/guest-orders",
+                                "/api/orders/checkout/payment-options"
                         )
                         .permitAll()
 

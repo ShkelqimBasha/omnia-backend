@@ -14,6 +14,8 @@ public interface OrderRepository
 
     List<Order> findByUserId(Long userId);
 
+    List<Order> findByCheckoutGroupIdOrderByCheckoutSequence(Long checkoutGroupId);
+
     List<Order> findAllByOrderByCreatedAtDesc();
 
     List<Order> findAllByOrganizationIdOrderByCreatedAtDesc(
@@ -34,7 +36,7 @@ public interface OrderRepository
     );
 
     @Query("""
-            select count(distinct orders.user.id)
+            select count(distinct coalesce(cast(orders.user.id as string), orders.shippingPhone))
             from Order orders
             where orders.status <> :excludedStatus
             """)
@@ -44,7 +46,7 @@ public interface OrderRepository
     );
 
     @Query("""
-            select count(distinct orders.user.id)
+            select count(distinct coalesce(cast(orders.user.id as string), orders.shippingPhone))
             from Order orders
             where orders.organization.id = :organizationId
               and orders.status <> :excludedStatus

@@ -138,7 +138,30 @@ public class CheckoutServiceImpl
                 && paymentMethod != PaymentMethod.PAYPAL
                 && paymentMethod != PaymentMethod.CARD)
             throw new IllegalArgumentException("Kjo mënyrë pagese nuk ofrohet.");
-        User user = getCurrentUser();
+        return place(request, paymentMethod, getCurrentUser(), null, null);
+    }
+
+    @Override
+    @Transactional
+    public CheckoutResponse guestCheckout(
+            CreateOrderRequest request,
+            String phone,
+            String requestKey
+    ) {
+        // Coupon limits are per account.
+        if (normalizeCouponCode(request.getCouponCode()) != null)
+            throw new IllegalArgumentException("Sign in to use a coupon.");
+        return place(request, PaymentMethod.CASH_ON_DELIVERY, null, phone, requestKey);
+    }
+
+    /** {@code user} is null for an order without an account. */
+    private CheckoutResponse place(
+            CreateOrderRequest request,
+            PaymentMethod paymentMethod,
+            User user,
+            String guestPhone,
+            String guestRequestKey
+    ) {
         com.omnia.backend.enums.DeliveryMethod deliveryMethod = request.getDeliveryMethod() == null
                 ? com.omnia.backend.enums.DeliveryMethod.STANDARD : request.getDeliveryMethod();
         if (!request.isShippingLocationComplete())
@@ -401,6 +424,8 @@ public class CheckoutServiceImpl
         CheckoutGroup checkoutGroup =
                 CheckoutGroup.builder()
                         .user(user)
+                        .guestPhone(guestPhone)
+                        .guestRequestKey(guestRequestKey)
                         .orderCount(
                                 vendorDrafts.size()
                         )
@@ -464,7 +489,7 @@ public class CheckoutServiceImpl
                                     .trim()
                     )
                     .shippingEmail(
-                            request.getShippingEmail()
+                            request.getShippingEmail() == null ? null : request.getShippingEmail()
                                     .trim()
                                     .toLowerCase(
                                             Locale.ROOT
@@ -556,7 +581,8 @@ public class CheckoutServiceImpl
                 }
             }
 
-            eventPublisher.publishEvent(
+            // Guests may leave the e-mail out.
+            if (savedOrder.getShippingEmail() != null) eventPublisher.publishEvent(
                     new OrderStatusChangedEvent(
                             savedOrder
                                     .getShippingEmail(),
@@ -581,7 +607,7 @@ public class CheckoutServiceImpl
         }
 
         // The buyer ordered: no "you left something in the cart" reminder (all checkout paths end here).
-        if (cartReminders != null) cartReminders.clear(user.getId());
+        if (cartReminders != null && user != null) cartReminders.clear(user.getId());
 
         if (coupon != null) {
             CheckoutGroupCoupon checkoutCoupon =
@@ -605,7 +631,7 @@ public class CheckoutServiceImpl
                         savedCheckoutGroup
                                 .getCheckoutReference()
                 )
-                .userId(user.getId())
+                .userId(user == null ? null : user.getId())
                 .orderCount(
                         savedCheckoutGroup
                                 .getOrderCount()

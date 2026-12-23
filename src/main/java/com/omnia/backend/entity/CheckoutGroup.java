@@ -34,9 +34,17 @@ public class CheckoutGroup {
     )
     private String checkoutReference;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "user_id", nullable = false)
+    /** NULL when it was ordered without an account. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "user_id")
     private User user;
+
+    /** Guest orders only: the normalized phone, and the web's key for this attempt. */
+    @Column(name = "guest_phone", length = 20)
+    private String guestPhone;
+
+    @Column(name = "guest_request_key", length = 36)
+    private String guestRequestKey;
 
     @Builder.Default
     @Column(name = "order_count", nullable = false)

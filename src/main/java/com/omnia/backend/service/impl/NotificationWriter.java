@@ -27,7 +27,7 @@ public class NotificationWriter {
  public Set<Long> orderRecipients(Long org,Long customer){return recipients(org,customer);}
  public void order(Order o){
   if(o==null||o.getId()==null)return;Long org=o.getOrganization()==null?null:o.getOrganization().getId();
-  String status=o.getStatus().name();write("order:"+o.getId()+":"+status,status.equals("PENDING")?"ORDER_CREATED":"ORDER_STATUS","USER","ORDER",o.getId(),org,o.getOrganizationName(),status,o.getTotalAmount(),null,o.getUser().getId());
+  String status=o.getStatus().name();write("order:"+o.getId()+":"+status,status.equals("PENDING")?"ORDER_CREATED":"ORDER_STATUS","USER","ORDER",o.getId(),org,o.getOrganizationName(),status,o.getTotalAmount(),null,o.getUser()==null?null:o.getUser().getId());
   if(status.equals("PENDING")){
    // Read final product stock once per product, after every line item has been applied.
    for(Product p:em.createQuery("select p from Product p where p.id in (select i.productId from OrderItem i where i.order.id=:id)",Product.class).setParameter("id",o.getId()).getResultList())low(p,"order:"+o.getId());

@@ -225,14 +225,15 @@ public class VisitService {
             LocalDateTime start = from.atStartOfDay(TIRANA).withZoneSameInstant(ZoneOffset.UTC).toLocalDateTime();
             if (first.isAfter(start)) start = first;
             db.query(
-                    "SELECT o.user_id, o.created_at FROM orders o JOIN users u ON u.id=o.user_id"
+                    // A guest buyer is told apart by phone.
+                    "SELECT COALESCE(CAST(o.user_id AS CHAR), o.shipping_phone), o.created_at FROM orders o LEFT JOIN users u ON u.id=o.user_id"
                             + " LEFT JOIN roles r ON r.id=u.role_id"
                             + " WHERE o.created_at>=? AND (r.name IS NULL OR r.name NOT IN ('ADMIN','SUPER_ADMIN'))",
                     rs -> {
                         orders[0]++;
                         LocalDate day = rs.getObject(2, LocalDateTime.class).atOffset(ZoneOffset.UTC)
                                 .atZoneSameInstant(TIRANA).toLocalDate();
-                        buyerDays.add(rs.getLong(1) + "@" + day);
+                        buyerDays.add(rs.getString(1) + "@" + day);
                     },
                     start);
         }

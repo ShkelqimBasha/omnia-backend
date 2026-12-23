@@ -16,6 +16,6 @@ public class FirebasePushSender {
  }
  public boolean ready(){return messaging!=null;}
  public void send(String token,Map<String,String> data)throws FirebaseMessagingException{
-  if(messaging==null)throw new IllegalStateException("Push not configured");messaging.send(Message.builder().setToken(token).putAllData(data).setAndroidConfig(AndroidConfig.builder().setPriority(AndroidConfig.Priority.HIGH).setTtl(90000).setRestrictedPackageName(androidPackage).build()).build());
+  if(messaging==null)throw new IllegalStateException("Push not configured");messaging.send(Message.builder().setToken(token).putAllData(data).setAndroidConfig(AndroidConfig.builder().setPriority(AndroidConfig.Priority.HIGH).setTtl(PushRules.DELIVERY_WINDOW.toMillis()).setRestrictedPackageName(androidPackage).build()).build());
  }
 }

@@ -36,7 +36,7 @@ public class PushDispatcher {
   for(var d:devices){if(webOnly&&!"WEB".equals(d.get("platform")))continue;String installation=String.valueOf(d.get("installation_id"));long version=((Number)d.get("binding_version")).longValue();
    if(jdbc.queryForObject("SELECT COUNT(*) FROM push_deliveries WHERE notification_id=? AND installation_id=? AND binding_version=?",Long.class,id,installation,version)>0)continue;
    // No buyer, product, email or company details cross FCM. The tap uses the authenticated inbox API.
-   Map<String,String> data=Map.of("noticeId",String.valueOf(id),"kind",kind,"tag",String.valueOf(d.get("binding_tag")),"version",String.valueOf(version),"expires",String.valueOf(Instant.now().plusSeconds(90).getEpochSecond()));
+   Map<String,String> data=Map.of("noticeId",String.valueOf(id),"kind",kind,"tag",String.valueOf(d.get("binding_tag")),"version",String.valueOf(version),"expires",String.valueOf(Instant.now().plus(PushRules.DELIVERY_WINDOW).getEpochSecond()));
    try{sender.send(String.valueOf(d.get("token")),data);jdbc.update("INSERT INTO push_deliveries(notification_id,installation_id,binding_version) VALUES(?,?,?) ON DUPLICATE KEY UPDATE notification_id=notification_id",id,installation,version);}
    catch(FirebaseMessagingException failed){if(failed.getMessagingErrorCode()==MessagingErrorCode.UNREGISTERED)jdbc.update("UPDATE push_devices SET enabled=FALSE,token=NULL,token_hash=NULL WHERE installation_id=? AND binding_version=?",installation,version);else retry=true;}
   }

@@ -34,6 +34,9 @@ public class AuthThrottleFilter extends OncePerRequestFilter {
     static final Rule COUPON = new Rule("coupon", 60, Duration.ofMinutes(1));
     // The website reports every visitor's views from its own server, so this counts them all together.
     static final Rule PRODUCT_VIEW = new Rule("product-view", 600, Duration.ofMinutes(1));
+    // Tries, not orders: GuestCheckoutService limits the orders themselves.
+    static final Rule GUEST_ORDER = new Rule("guest-order", 30, Duration.ofMinutes(10));
+    static final Rule GUEST_READ = new Rule("guest-read", 120, Duration.ofMinutes(1));
     static final Rule SEO_FACETS = new Rule("seo-facets", 120, Duration.ofMinutes(1));
 
     private static final String COUPON_PREFIX = "/api/coupons/";
@@ -59,6 +62,7 @@ public class AuthThrottleFilter extends OncePerRequestFilter {
                 case "/api/auth/forgot-password", "/api/auth/resend-verification",
                      "/api/auth/reset-password" -> PASSWORD;
                 case "/api/auth/refresh" -> REFRESH;
+                case "/api/guest-orders" -> GUEST_ORDER;
                 default -> null;
             };
             if (exact != null) return exact;
@@ -67,6 +71,7 @@ public class AuthThrottleFilter extends OncePerRequestFilter {
         }
         if ("GET".equals(method)) {
             if ("/api/products/seo-facets".equals(path)) return SEO_FACETS;
+            if (path.startsWith("/api/guest-orders/") && !path.endsWith("/options")) return GUEST_READ;
             if (path.startsWith(COUPON_PREFIX)
                     && path.length() > COUPON_PREFIX.length()
                     && path.indexOf('/', COUPON_PREFIX.length()) < 0) {

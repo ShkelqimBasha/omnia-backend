@@ -79,6 +79,9 @@ class ThrottleTest {
         assertThat(AuthThrottleFilter.ruleFor("POST", "/api/products/abc/view")).isNull();
         assertThat(AuthThrottleFilter.ruleFor("POST", "/api/products//view")).isNull();
         assertThat(AuthThrottleFilter.ruleFor("GET", "/api/products/seo-facets")).isEqualTo(AuthThrottleFilter.SEO_FACETS);
+        assertThat(AuthThrottleFilter.ruleFor("POST", "/api/guest-orders")).isEqualTo(AuthThrottleFilter.GUEST_ORDER);
+        assertThat(AuthThrottleFilter.ruleFor("GET", "/api/guest-orders/abc")).isEqualTo(AuthThrottleFilter.GUEST_READ);
+        assertThat(AuthThrottleFilter.ruleFor("GET", "/api/guest-orders/options")).isNull();
         assertThat(AuthThrottleFilter.ruleFor("GET", "/api/auth/me")).isNull();
         assertThat(AuthThrottleFilter.ruleFor("GET", "/api/products")).isNull();
     }

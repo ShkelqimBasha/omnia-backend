@@ -22,4 +22,11 @@ public interface CheckoutService {
             CreateOrderRequest request,
             PaymentMethod paymentMethod
     );
+
+    /** Cash on delivery without an account; {@code phone} and {@code requestKey} are kept on the checkout. */
+    CheckoutResponse guestCheckout(
+            CreateOrderRequest request,
+            String phone,
+            String requestKey
+    );
 }

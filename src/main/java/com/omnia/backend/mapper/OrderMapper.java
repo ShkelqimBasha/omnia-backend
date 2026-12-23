@@ -57,7 +57,7 @@ public class OrderMapper {
 
         return OrderResponse.builder()
                 .id(order.getId())
-                .userId(order.getUser().getId())
+                .userId(order.getUser() == null ? null : order.getUser().getId())
                 .checkoutReference(
                         checkoutGroup == null
                                 ? null
@@ -86,7 +86,7 @@ public class OrderMapper {
                 .discountAmount(order.getDiscountAmount())
                 .couponCode(order.getCouponCode())
                 .shippingName(order.getShippingName())
-                .shippingEmail(order.getShippingEmail())
+                .shippingEmail(order.getShippingEmail() == null ? "" : order.getShippingEmail()) // released apps print a null as "null"
                 .shippingPhone(order.getShippingPhone())
                 .shippingAddress(order.getShippingAddress())
                 .orderNotes(order.getOrderNotes())

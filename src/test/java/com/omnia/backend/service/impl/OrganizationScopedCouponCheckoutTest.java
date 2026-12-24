@@ -238,7 +238,7 @@ class OrganizationScopedCouponCheckoutTest {
 
         assertEquals(
                 0,
-                new BigDecimal("63.00")
+                new BigDecimal("60.44")
                         .compareTo(
                                 response.getTotalAmount()
                         )

@@ -256,7 +256,7 @@ class CheckoutServiceImplTest {
         );
 
         assertEquals(
-                new BigDecimal("7.00"),
+                new BigDecimal("4.44"),
                 response.getShippingFee()
         );
 
@@ -266,7 +266,7 @@ class CheckoutServiceImplTest {
         );
 
         assertEquals(
-                new BigDecimal("61.00"),
+                new BigDecimal("58.44"),
                 response.getTotalAmount()
         );
 

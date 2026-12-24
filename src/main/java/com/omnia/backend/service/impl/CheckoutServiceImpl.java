@@ -38,15 +38,6 @@ public class CheckoutServiceImpl
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private ExchangeRates exchangeRates;
 
-
-    private static final BigDecimal
-            FREE_SHIPPING_THRESHOLD =
-            DeliveryPricing.FREE_SHIPPING_THRESHOLD;
-
-    private static final BigDecimal
-            STANDARD_SHIPPING_FEE =
-            DeliveryPricing.STANDARD_SHIPPING_FEE;
-
     @org.springframework.beans.factory.annotation.Value("${omnia.delivery.express-surcharge:5.00}")
     private BigDecimal expressSurcharge = DeliveryPricing.DEFAULT_EXPRESS_SURCHARGE;
 
@@ -173,6 +164,11 @@ public class CheckoutServiceImpl
                 && (request.getExpectedExpressSurcharge() == null
                 || surcharge.compareTo(request.getExpectedExpressSurcharge()) != 0))
             throw new IllegalArgumentException("Express delivery price changed. Refresh delivery options and try again.");
+
+        com.omnia.backend.enums.DeliveryZone deliveryZone = DeliveryZones.resolve(request);
+        String shippingAddress = DeliveryZones.addressLine(request);
+        // Lek per 1 EUR now: one rate for the delivery rule and for every order of this checkout.
+        BigDecimal lekRate = ExchangeRates.lekRate(exchangeRates);
 
         String couponCode =
                 normalizeCouponCode(
@@ -304,6 +300,9 @@ public class CheckoutServiceImpl
                         draft.subtotal.add(
                                 itemSubtotal
                         );
+                draft.subtotalLek = draft.subtotalLek.add(DeliveryPricing.lineLek(
+                        com.omnia.backend.catalog.LekPricing.unitPriceLek(product),
+                        requestedQuantity, itemSubtotal, lekRate));
             }
         }
 
@@ -379,9 +378,11 @@ public class CheckoutServiceImpl
                     );
 
             draft.shippingFee =
-                    calculateShippingFee(
-                            draft.subtotal,
-                            freeShippingCoupon
+                    DeliveryPricing.standardFee(
+                            deliveryZone,
+                            draft.subtotalLek,
+                            freeShippingCoupon,
+                            lekRate
                     );
         }
 
@@ -454,9 +455,6 @@ public class CheckoutServiceImpl
 
         int sequence = 1;
 
-        // Lek per 1 EUR now, kept on every order of this checkout.
-        BigDecimal lekRate = exchangeRates == null ? null : exchangeRates.lekRate();
-
         for (VendorOrderDraft draft
                 : vendorDrafts) {
             BigDecimal orderTotal =
@@ -500,8 +498,7 @@ public class CheckoutServiceImpl
                                     .trim()
                     )
                     .shippingAddress(
-                            request.getShippingAddress()
-                                    .trim()
+                            shippingAddress
                     )
                     .orderNotes(request.getOrderNotes() == null ? null : request.getOrderNotes().trim())
                     .deliveryMethod(deliveryMethod)
@@ -731,22 +728,6 @@ public class CheckoutServiceImpl
         }
 
         return orderItems;
-    }
-
-    private BigDecimal calculateShippingFee(
-            BigDecimal subtotal,
-            boolean freeShippingCoupon
-    ) {
-        if (subtotal.signum() == 0
-                || subtotal.compareTo(
-                FREE_SHIPPING_THRESHOLD
-        ) > 0
-                || freeShippingCoupon) {
-            return BigDecimal.ZERO
-                    .setScale(2);
-        }
-
-        return STANDARD_SHIPPING_FEE;
     }
 
     private void distributeDiscount(
@@ -1119,6 +1100,9 @@ public class CheckoutServiceImpl
 
         private BigDecimal subtotal =
                 BigDecimal.ZERO;
+
+        /** The same lines in Lek as the buyer sees them, for the free delivery rule. */
+        private BigDecimal subtotalLek = BigDecimal.ZERO;
 
         private BigDecimal shippingFee =
                 BigDecimal.ZERO.setScale(2);

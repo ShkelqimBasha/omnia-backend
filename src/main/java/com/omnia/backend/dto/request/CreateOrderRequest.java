@@ -58,6 +58,19 @@ public class CreateOrderRequest {
     @Size(max = 500)
     private String shippingAddress;
 
+    /**
+     * The delivery city; decides the delivery fee and is added to the address when it is not in it.
+     * Without it the server looks for the city in the address line. Left out of the JSON when null, so the
+     * request hash of a card or PayPal attempt started before this field existed stays the same.
+     */
+    @Size(max = 80)
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    private String shippingCity;
+
+    /** The zone whose fee the buyer was shown. Optional; refused when it is not the zone of the city. */
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    private com.omnia.backend.enums.DeliveryZone deliveryZone;
+
     @Size(max = 50)
     private String couponCode;
 

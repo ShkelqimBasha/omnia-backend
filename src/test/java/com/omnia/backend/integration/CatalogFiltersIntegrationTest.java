@@ -197,7 +197,14 @@ class CatalogFiltersIntegrationTest extends AbstractIntegrationTest {
     @Test
     void freeShipping_KeepsShippableProductsWhoseEffectivePriceIsAboveTheThreshold() throws Exception {
         expectNames(list().param("freeShipping", "true"),
-                "Telefon Alfa", "Bluzë Delta", "Xhaketë Epsilon", "Tavolinë Eta");
+                "Telefon Alfa", "Bluzë Delta", "Xhaketë Epsilon");
+
+        // A Lek price counts as typed, whatever its euro value: 6 000 L is not above 6 000 L, 6 001 L is.
+        jdbc.update("UPDATE products SET price = 90, discount_price = NULL, price_currency = 'ALL', price_lek = 6000 WHERE id = ?", p1.getId());
+        jdbc.update("UPDATE products SET price = 60, discount_price = NULL, price_currency = 'ALL', price_lek = 6001 WHERE id = ?", p7.getId());
+        jdbc.update("UPDATE products SET price = 90, discount_price = 60, price_currency = 'ALL', price_lek = 8000,"
+                + " discount_price_lek = 6000 WHERE id = ?", p5.getId());
+        expectNames(list().param("freeShipping", "true"), "Bluzë Delta", "Tavolinë Eta");
     }
 
     @Test

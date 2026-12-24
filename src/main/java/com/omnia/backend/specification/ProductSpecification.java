@@ -3,6 +3,7 @@ package com.omnia.backend.specification;
 import com.omnia.backend.entity.Product;
 import com.omnia.backend.catalog.CatalogFilters;
 import com.omnia.backend.catalog.CatalogSort;
+import com.omnia.backend.catalog.LekPricing;
 import com.omnia.backend.catalog.ProductSizes;
 import com.omnia.backend.entity.OrderItem;
 import com.omnia.backend.entity.Payment;
@@ -134,11 +135,13 @@ public final class ProductSpecification {
      *
      * @param carOnlinePurchaseEnabled whether "Kontakt + blerje online" cars can be bought online
      * @param now                      current time, for {@code publishedWithinDays}
+     * @param lekRate                  Lek per 1 EUR, for {@code freeShipping}
      */
     public static Specification<Product> catalogFilters(
             CatalogFilters filters,
             boolean carOnlinePurchaseEnabled,
-            LocalDateTime now
+            LocalDateTime now,
+            BigDecimal lekRate
     ) {
         return (root, query, cb) -> {
             if (filters == null || filters.isEmpty()) {
@@ -169,11 +172,18 @@ public final class ProductSpecification {
                         averageRating(root, query, cb), filters.minRating().doubleValue()));
             }
             if (filters.freeShipping()) {
-                Expression<BigDecimal> effectivePrice =
-                        cb.coalesce(root.<BigDecimal>get("discountPrice"), root.<BigDecimal>get("price"));
+                // One piece alone is above the limit: in the seller's Lek, or in euro at today's rate.
+                Predicate lekPriced = cb.and(
+                        cb.equal(root.get("priceCurrency"), LekPricing.ALL), cb.isNotNull(root.get("priceLek")));
                 predicates.add(cb.and(
                         purchasableOnline(root, cb, carOnlinePurchaseEnabled),
-                        cb.greaterThan(effectivePrice, DeliveryPricing.FREE_SHIPPING_THRESHOLD)));
+                        cb.or(
+                                cb.and(lekPriced, cb.greaterThanOrEqualTo(
+                                        buyerPrice(root, cb, "priceLek", "discountPriceLek"),
+                                        DeliveryPricing.FREE_FROM_LEK)),
+                                cb.and(cb.not(lekPriced), cb.greaterThanOrEqualTo(
+                                        buyerPrice(root, cb, "price", "discountPrice"),
+                                        DeliveryPricing.freeFromEuro(lekRate))))));
             }
             if (filters.publishedWithinDays() != null) {
                 predicates.add(cb.greaterThanOrEqualTo(
@@ -187,6 +197,15 @@ public final class ProductSpecification {
             }
             return cb.and(predicates.toArray(Predicate[]::new));
         };
+    }
+
+    /** The discount when it is a real one (above zero, below the price), else the price; see {@code Pricing}. */
+    private static Expression<BigDecimal> buyerPrice(Root<Product> root, CriteriaBuilder cb, String price, String discount) {
+        Path<BigDecimal> full = root.get(price);
+        Path<BigDecimal> lowered = root.get(discount);
+        return cb.<BigDecimal>selectCase()
+                .when(cb.and(cb.greaterThan(lowered, BigDecimal.ZERO), cb.lessThan(lowered, full)), lowered)
+                .otherwise(full);
     }
 
     /**

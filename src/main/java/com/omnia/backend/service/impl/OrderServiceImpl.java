@@ -125,6 +125,9 @@ public class OrderServiceImpl implements OrderService {
 
 
 
+        com.omnia.backend.enums.DeliveryZone deliveryZone = DeliveryZones.resolve(request);
+        BigDecimal lekRate = ExchangeRates.lekRate(exchangeRates);
+        BigDecimal subtotalLek = BigDecimal.ZERO;
         BigDecimal totalAmount = BigDecimal.ZERO;
         List<OrderItem> orderItems = new ArrayList<>();
 
@@ -138,14 +141,14 @@ public class OrderServiceImpl implements OrderService {
                                 .toLowerCase(java.util.Locale.ROOT)
                 )
                 .shippingPhone(request.getShippingPhone().trim())
-                .shippingAddress(request.getShippingAddress().trim())
+                .shippingAddress(DeliveryZones.addressLine(request))
                 .orderNotes(request.getOrderNotes() == null ? null : request.getOrderNotes().trim())
                 .totalAmount(BigDecimal.ZERO)
                 .subtotalAmount(BigDecimal.ZERO)
                 .shippingFee(BigDecimal.ZERO)
                 .discountAmount(BigDecimal.ZERO)
                 .couponCode(couponCode)
-                .lekRate(exchangeRates == null ? null : exchangeRates.lekRate())
+                .lekRate(lekRate)
                 .status(OrderStatus.PENDING)
                 .build();
 
@@ -202,6 +205,8 @@ public class OrderServiceImpl implements OrderService {
                     .build();
 
             totalAmount = totalAmount.add(subtotal);
+            subtotalLek = subtotalLek.add(DeliveryPricing.lineLek(
+                    orderItem.getUnitPriceLek(), itemRequest.getQuantity(), subtotal, lekRate));
             orderItems.add(orderItem);
         }
 
@@ -229,13 +234,8 @@ public class OrderServiceImpl implements OrderService {
                         == DiscountType.FREE_SHIPPING;
 
         BigDecimal shippingFee =
-                subtotalAmount.signum() == 0
-                        || subtotalAmount.compareTo(
-                        DeliveryPricing.FREE_SHIPPING_THRESHOLD
-                ) > 0
-                        || freeShippingCoupon
-                        ? BigDecimal.ZERO
-                        : DeliveryPricing.STANDARD_SHIPPING_FEE;
+                DeliveryPricing.standardFee(
+                        deliveryZone, subtotalLek, freeShippingCoupon, lekRate);
 
         BigDecimal finalTotal = subtotalAmount
                 .add(shippingFee)

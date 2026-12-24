@@ -1,6 +1,7 @@
 package com.omnia.backend.dto.request;
 
 import com.omnia.backend.enums.DeliveryMethod;
+import com.omnia.backend.enums.DeliveryZone;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
@@ -27,6 +28,8 @@ public record GuestCheckoutRequest(
         @Email @Size(max = 150) String email,
         @Size(max = 500) String orderNotes,
         DeliveryMethod deliveryMethod,
+        /** The zone whose fee the buyer was shown. Optional; refused when it is not the zone of the city. */
+        DeliveryZone deliveryZone,
         @DecimalMin("0") @Digits(integer = 5, fraction = 2) BigDecimal expectedExpressSurcharge,
         @Valid @NotEmpty @Size(max = 100) List<@NotNull @Valid CreateOrderItemRequest> items
 ) {

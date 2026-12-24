@@ -1584,7 +1584,7 @@ class OrderServiceImplTest {
 
         assertEquals(
                 0,
-                new BigDecimal("3.50")
+                new BigDecimal("2.22")
                         .compareTo(result.getShippingFee())
         );
 
@@ -1596,11 +1596,31 @@ class OrderServiceImplTest {
 
         assertEquals(
                 0,
-                new BigDecimal("39.40")
+                new BigDecimal("38.12")
                         .compareTo(result.getTotalAmount())
         );
 
         assertNull(result.getCouponCode());
+    }
+    @Test
+    void createOrder_shouldChargeTheOtherCityFeeAndTheLekThreshold() {
+        when(userRepository.findByEmail("shkelqim@example.com")).thenReturn(Optional.of(currentUser));
+        when(orderRepository.save(any(Order.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(orderItemRepository.saveAll(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        Product product = Product.builder().id(33L).name("Lek Product").price(new BigDecimal("67.00"))
+                .priceCurrency("ALL").priceLek(new BigDecimal("6000.00")).stock(10).build();
+        when(productRepository.findByIdForUpdate(33L)).thenReturn(Optional.of(product));
+        CreateOrderRequest request = CreateOrderRequest.builder().shippingName("Test User")
+                .shippingEmail("test@example.com").shippingPhone("+355690000000")
+                .shippingAddress("Rruga e Tiranës 5").shippingCity("Durrës")
+                .items(List.of(CreateOrderItemRequest.builder().productId(33L).quantity(1).build())).build();
+
+        OrderResponse exactly = orderService.createOrder(request);
+        assertEquals(new BigDecimal("5.56"), exactly.getShippingFee());
+        assertEquals("Rruga e Tiranës 5, Durrës", exactly.getShippingAddress());
+
+        product.setPriceLek(new BigDecimal("6001.00"));
+        assertEquals(0, orderService.createOrder(request).getShippingFee().signum());
     }
     @Test
     void createOrder_shouldApplyOmnia10Coupon() {
@@ -1655,13 +1675,13 @@ class OrderServiceImplTest {
 
         assertEquals(
                 0,
-                new BigDecimal("3.50")
+                new BigDecimal("2.22")
                         .compareTo(result.getShippingFee())
         );
 
         assertEquals(
                 0,
-                new BigDecimal("35.81")
+                new BigDecimal("34.53")
                         .compareTo(result.getTotalAmount())
         );
         ArgumentCaptor<OrderCoupon> orderCouponCaptor =
@@ -1811,7 +1831,7 @@ class OrderServiceImplTest {
 
         assertEquals(
                 0,
-                new BigDecimal("34.40")
+                new BigDecimal("33.12")
                         .compareTo(result.getTotalAmount())
         );
     }

@@ -2,8 +2,10 @@ package com.omnia.backend.controller;
 
 import com.omnia.backend.dto.request.GuestCheckoutRequest;
 import com.omnia.backend.dto.response.CheckoutResponse;
+import com.omnia.backend.dto.response.StandardDelivery;
 import com.omnia.backend.security.throttle.ClientIp;
 import com.omnia.backend.service.impl.DeliveryPricing;
+import com.omnia.backend.service.impl.ExchangeRates;
 import com.omnia.backend.service.impl.GuestCheckoutService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
@@ -26,20 +28,23 @@ import java.math.BigDecimal;
 public class GuestCheckoutController {
 
     private final GuestCheckoutService service;
+    private final ExchangeRates exchangeRates;
     private final BigDecimal expressSurcharge;
 
-    public GuestCheckoutController(GuestCheckoutService service,
+    public GuestCheckoutController(GuestCheckoutService service, ExchangeRates exchangeRates,
                                    @Value("${omnia.delivery.express-surcharge:5.00}") BigDecimal expressSurcharge) {
         this.service = service;
+        this.exchangeRates = exchangeRates;
         this.expressSurcharge = expressSurcharge;
     }
 
-    public record Options(boolean enabled, BigDecimal expressSurcharge) {
+    public record Options(boolean enabled, BigDecimal expressSurcharge, StandardDelivery standard) {
     }
 
     @GetMapping("/options")
     public Options options() {
-        return new Options(service.enabled(), DeliveryPricing.validateSurcharge(expressSurcharge));
+        return new Options(service.enabled(), DeliveryPricing.validateSurcharge(expressSurcharge),
+                DeliveryPricing.standard(exchangeRates.lekRate()));
     }
 
     @PostMapping

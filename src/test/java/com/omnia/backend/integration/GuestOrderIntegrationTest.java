@@ -204,6 +204,33 @@ class GuestOrderIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void theDeliveryFeeFollowsTheCityAndTheOptionsTellIt() throws Exception {
+        JsonNode standard = body(mockMvc.perform(get("/api/guest-orders/options")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.expressSurcharge").value(5.0))
+                .andExpect(jsonPath("$.standard.tiranaFeeLek").value(200))
+                .andExpect(jsonPath("$.standard.otherCityFeeLek").value(500))
+                .andExpect(jsonPath("$.standard.freeAboveLek").value(6000))).get("standard");
+        mockMvc.perform(as(OTHER, get("/api/orders/checkout/delivery-options"))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.expressSurcharge").value(5.0))
+                .andExpect(jsonPath("$.standard.otherCityFeeLek").value(500));
+
+        // "Tiranë" in order(): the Tirana fee, and the zone the buyer was shown agrees.
+        order(key(), "0691234567", ",\"deliveryZone\":\"TIRANA\"").andExpect(status().isCreated())
+                .andExpect(jsonPath("$.shippingFee").value(standard.get("tiranaFee").asDouble()));
+        order(key(), "0691234567", ",\"deliveryZone\":\"OTHER\"").andExpect(status().isBadRequest());
+        order(key(), "0691234567", ",\"deliveryZone\":\"MARS\"").andExpect(status().isBadRequest());
+
+        String signedIn = "{\"shippingName\":\"Ana\",\"shippingEmail\":\"ana@example.com\",\"shippingPhone\":\"0691234567\","
+                + "\"shippingAddress\":\"Rruga e Tiranës 5\",\"shippingCity\":\"Durrës\",\"deliveryZone\":\"OTHER\","
+                + "\"items\":[{\"productId\":" + product + ",\"quantity\":1}]}";
+        mockMvc.perform(as(OTHER, post("/api/orders/checkout")).contentType(MediaType.APPLICATION_JSON).content(signedIn))
+                .andExpect(status().is2xxSuccessful())
+                .andExpect(jsonPath("$.shippingFee").value(standard.get("otherCityFee").asDouble()))
+                .andExpect(jsonPath("$.orders[0].shippingAddress").value("Rruga e Tiranës 5, Durrës"));
+        assertEquals(48, stock());
+    }
+
+    @Test
     void onlyTheGuestPartsAreOpen() throws Exception {
         mockMvc.perform(get("/api/guest-orders/options")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.enabled").value(true));

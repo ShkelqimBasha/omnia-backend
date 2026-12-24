@@ -363,7 +363,10 @@ public class ProductServiceImpl
                                                 catalogFilters,
                                                 com.omnia.backend.catalog.CatalogSettings
                                                         .carOnline(catalogSettings),
-                                                now))
+                                                now,
+                                                // Read only for the filter that needs it.
+                                                catalogFilters != null && catalogFilters.freeShipping()
+                                                        ? ExchangeRates.lekRate(exchangeRates) : null))
                                         .and(ProductSpecification.sortedBy(
                                                 catalogSort.orElse(null),
                                                 keyword,

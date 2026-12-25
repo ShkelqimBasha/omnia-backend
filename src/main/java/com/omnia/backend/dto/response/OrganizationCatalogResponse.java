@@ -29,4 +29,6 @@ public class OrganizationCatalogResponse {
 
     /** Instagram name without "@", or null. */
     private String instagram;
+
+    private String policy;
 }

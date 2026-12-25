@@ -80,7 +80,7 @@ public class CompanyEditorService {
                 throw new AccessDeniedException("New logo must be uploaded by the current administrator");
             company.setLogoFile(logo);
         }else if(logoId==null){company.setLogoFile(null);}
-        company.setName(name);company.setEditorNameKey(name.toLowerCase(Locale.ROOT));company.setSlug(slug);company.setDescription(nullable(request.getDescription()));
+        company.setName(name);company.setEditorNameKey(name.toLowerCase(Locale.ROOT));company.setSlug(slug);company.setDescription(nullable(request.getDescription()));company.setPolicy(nullable(request.getPolicy()));
         company.setBusinessEmail(nullable(request.getBusinessEmail()));company.setPhone(nullable(request.getPhone()));company.setAddress(nullable(request.getAddress()));if(request.isInstagramProvided())company.setInstagram(instagramName(request.getInstagram()));
         if(locationProvided){company.setLatitude(request.getLatitude());company.setLongitude(request.getLongitude());}
         company.setStatus(OrganizationStatus.valueOf(request.getStatus()));company.setPrimaryAdministrator(selected);
@@ -97,7 +97,7 @@ public class CompanyEditorService {
     }
     private Organization find(long id){if(id<=0)throw new IllegalArgumentException("Invalid company id");return organizations.findById(id).orElseThrow(()->new ResourceNotFoundException("Organization not found"));}
     private CompanyEditorResponse response(Organization c){
-        User admin=c.getPrimaryAdministrator();if(admin!=null)admin=users.findById(admin.getId()).orElse(null);return new CompanyEditorResponse(c.getId(),c.getName(),c.getSlug(),c.getDescription(),
+        User admin=c.getPrimaryAdministrator();if(admin!=null)admin=users.findById(admin.getId()).orElse(null);return new CompanyEditorResponse(c.getId(),c.getName(),c.getSlug(),c.getDescription(),c.getPolicy(),
             c.getBusinessEmail(),c.getPhone(),c.getAddress(),c.getLatitude(),c.getLongitude(),c.getStatus().name(),c.getLogoFile()==null?null:"/api/files/"+c.getLogoFile().getId(),
             c.getLogoFile()==null?null:c.getLogoFile().getId(),admin==null?null:candidate(admin),c.getEditorRevision()==null?0:c.getEditorRevision(),c.getInstagram());
     }

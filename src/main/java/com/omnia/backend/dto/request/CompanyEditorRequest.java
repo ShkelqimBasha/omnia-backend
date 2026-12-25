@@ -6,6 +6,7 @@ public class CompanyEditorRequest {
     @NotBlank @Size(max=150) private String name;
     @NotBlank @Size(max=160) @Pattern(regexp="[a-z0-9]+(?:-[a-z0-9]+)*") private String slug;
     @Size(max=2000) private String description;
+    @Size(max=2000) private String policy;
     @Email @Size(max=150) private String businessEmail;
     @Size(max=30) private String phone;
     @Size(max=500) private String address;

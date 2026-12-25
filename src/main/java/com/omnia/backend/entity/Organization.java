@@ -35,6 +35,9 @@ public class Organization {
     @Column(columnDefinition = "TEXT")
     private String description;
 
+    @Column(columnDefinition = "TEXT")
+    private String policy;
+
     @Enumerated(EnumType.STRING)
     @Builder.Default
     @Column(nullable = false)

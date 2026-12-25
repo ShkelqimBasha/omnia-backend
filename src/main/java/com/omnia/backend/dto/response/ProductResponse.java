@@ -64,6 +64,8 @@ public class ProductResponse {
     /** BUSINESS or PRIVATE ("Shitës privat"); null for products without a company. */
     private String organizationSellerType;
 
+    private String organizationPolicy;
+
     private Long createdByUserId;
 
     private String status;

@@ -65,6 +65,9 @@ public class OrganizationMapper {
                 .verified(organization.isVerified())
                 .sellerType(sellerType(organization))
                 .instagram(organization.getInstagram())
+                .policy(
+                        organization.getPolicy()
+                )
                 .build();
     }
 

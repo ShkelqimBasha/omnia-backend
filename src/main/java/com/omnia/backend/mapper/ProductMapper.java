@@ -90,6 +90,11 @@ public class ProductMapper {
                 .organizationVerified(organization != null && organization.isVerified())
                 .organizationSellerType(organization == null ? null
                         : organization.getSellerType() == null ? "BUSINESS" : organization.getSellerType().name())
+                .organizationPolicy(
+                        organization == null
+                                ? null
+                                : organization.getPolicy()
+                )
                 .createdByUserId(
                         createdBy == null
                                 ? null

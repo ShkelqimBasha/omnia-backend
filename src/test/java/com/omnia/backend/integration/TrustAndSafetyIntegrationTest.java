@@ -1,6 +1,6 @@
 package com.omnia.backend.integration;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.omnia.backend.entity.Category;
 import com.omnia.backend.entity.Organization;
 import com.omnia.backend.entity.OrganizationMember;
@@ -116,12 +116,12 @@ class TrustAndSafetyIntegrationTest extends AbstractIntegrationTest {
                 .role(roleRepository.findByName(role).orElseThrow()).emailVerified(true).build()));
     }
 
-    private ResultActions as(String email, MockHttpServletRequestBuilder request) throws Exception {
+    private ResultActions as(String email, org.springframework.test.web.servlet.request.AbstractMockHttpServletRequestBuilder<?> request) throws Exception {
         String role = SUPER.equals(email) ? "SUPER_ADMIN" : ADMIN.equals(email) ? "ADMIN" : "USER";
         return mockMvc.perform(request.with(user(email).roles(role)));
     }
 
-    private ResultActions json(String email, MockHttpServletRequestBuilder request, String body) throws Exception {
+    private ResultActions json(String email, org.springframework.test.web.servlet.request.AbstractMockHttpServletRequestBuilder<?> request, String body) throws Exception {
         return as(email, request.contentType(MediaType.APPLICATION_JSON).content(body));
     }
 

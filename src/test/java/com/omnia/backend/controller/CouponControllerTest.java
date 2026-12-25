@@ -1,6 +1,6 @@
 package com.omnia.backend.controller;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.omnia.backend.dto.request.CouponRequest;
 import com.omnia.backend.dto.response.CouponResponse;
 import com.omnia.backend.enums.CouponStatus;
@@ -73,8 +73,7 @@ class CouponControllerTest {
                 .standaloneSetup(controller)
                 .build();
 
-        objectMapper = new ObjectMapper()
-                .findAndRegisterModules();
+        objectMapper = new ObjectMapper();
     }
 
     @Test

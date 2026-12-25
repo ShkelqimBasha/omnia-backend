@@ -1,6 +1,6 @@
 package com.omnia.backend.integration;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.omnia.backend.entity.Category;
 import com.omnia.backend.entity.Organization;
 import com.omnia.backend.entity.OrganizationMember;
@@ -139,6 +139,14 @@ class GuestOrderIntegrationTest extends AbstractIntegrationTest {
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM notification_inbox n JOIN users u ON u.id = n.recipient_id"
                 + " WHERE u.email = ? AND n.kind = 'ORDER_CREATED' AND n.target_id = ?", Integer.class, OWNER, id));
         mockMvc.perform(get("/api/admin/orders").with(user(ADMIN).roles("SUPER_ADMIN"))).andExpect(status().isOk());
+
+        // A buyer without an account is a customer too (known by the phone).
+        mockMvc.perform(as(OWNER, get("/api/organizations/" + shop.getId() + "/statistics")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.activeCustomers").value(1));
+        mockMvc.perform(as(OWNER, get("/api/organizations/" + shop.getId() + "/report")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.report.metrics.users.current").value(1));
+        mockMvc.perform(get("/api/admin/statistics").with(user(ADMIN).roles("SUPER_ADMIN")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.activeCustomers").value(1));
 
         // Confirmed, then cancelled by the shop: the stock comes back.
         mockMvc.perform(as(OWNER, patch(orders + "/" + id + "/status")).param("status", "CONFIRMED")

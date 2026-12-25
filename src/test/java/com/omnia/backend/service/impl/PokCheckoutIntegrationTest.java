@@ -1,7 +1,7 @@
 package com.omnia.backend.service.impl;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.omnia.backend.dto.request.CreateOrderRequest;
 import com.omnia.backend.dto.response.CheckoutResponse;
 import com.omnia.backend.entity.CheckoutGroup;

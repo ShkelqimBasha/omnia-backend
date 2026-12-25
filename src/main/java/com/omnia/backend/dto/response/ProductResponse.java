@@ -68,6 +68,13 @@ public class ProductResponse {
 
     private String status;
 
+    /**
+     * When the product's row last changed (createdAt when that is unknown), without a zone, like
+     * the dates of the other responses. The database sets it, so the answers to create and update
+     * may hold null or the previous value; reading the product gives the current one.
+     */
+    private java.time.LocalDateTime updatedAt;
+
     /** GENERAL, CLOTHING, SHOES, SKINCARE, CAR or PROPERTY. */
     private String categoryKind;
 

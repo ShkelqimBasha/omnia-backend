@@ -98,6 +98,8 @@ public class ProductMapper {
                 .status(
                         product.getStatus().name()
                 )
+                .updatedAt(product.getUpdatedAt() != null
+                        ? product.getUpdatedAt() : product.getCreatedAt())
                 .colors(colorViews(product))
                 .sizes(sizes)
                 .sizeRequired(!sizes.isEmpty())

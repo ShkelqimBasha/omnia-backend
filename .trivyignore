@@ -9,3 +9,20 @@ CVE-2026-47884
 
 # Needs Server-Sent Events together with view fragments. The app uses neither.
 CVE-2026-47890
+
+# Findings accepted by the owner on 2026-12-24.
+#
+# All three are in Spring Framework 6.2.19. 6.2.20 is for paying Spring customers
+# only; the open-source fix is 7.0.9 (Spring Boot 4). Remove these lines after
+# that upgrade, and review each one before adding the feature it names.
+
+# spring-beans: needs user-supplied property paths bound to an object with a List
+# that grows on demand. The app reads objects as JSON bodies and has no such List.
+CVE-2026-59282
+
+# spring-web: needs WebFlux on Jetty. The app is Spring MVC on Tomcat.
+CVE-2026-47889
+
+# spring-webmvc: needs functional routes (RouterFunction) that stream Server-Sent
+# Events. The app uses neither.
+CVE-2026-59313

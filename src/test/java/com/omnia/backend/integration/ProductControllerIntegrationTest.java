@@ -109,6 +109,41 @@ class ProductControllerIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void productResponses_ShouldCarryTheTimeTheProductLastChanged()
+            throws Exception {
+
+        Product product = createProduct(
+                "Laptop Pro",
+                "Professional laptop",
+                "Omnia",
+                new BigDecimal("1299.99"),
+                null,
+                8
+        );
+        jdbcTemplate.update(
+                "UPDATE products SET updated_at = '2026-03-04 05:06:07' WHERE id = ?",
+                product.getId()
+        );
+
+        mockMvc.perform(get("/api/products/{id}", product.getId()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.updatedAt").value("2026-03-04T05:06:07"));
+        mockMvc.perform(get("/api/products"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].updatedAt").value("2026-03-04T05:06:07"));
+
+        // A row without the time answers with the time it was created.
+        jdbcTemplate.update(
+                "UPDATE products SET created_at = '2026-01-02 03:04:05', updated_at = NULL WHERE id = ?",
+                product.getId()
+        );
+
+        mockMvc.perform(get("/api/products/{id}", product.getId()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.updatedAt").value("2026-01-02T03:04:05"));
+    }
+
+    @Test
     void getAllProducts_ShouldReturnPaginatedProducts()
             throws Exception {
 

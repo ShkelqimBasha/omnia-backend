@@ -16,9 +16,8 @@ import java.util.List;
 
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.SerializationFeature;
-import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
+import tools.jackson.databind.json.JsonMapper;
+import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -37,18 +36,13 @@ class AdminOrderControllerTest {
         AdminOrderController controller =
                 new AdminOrderController(orderService);
 
-        ObjectMapper objectMapper =
-                new ObjectMapper()
-                        .findAndRegisterModules()
-                        .disable(
-                                SerializationFeature
-                                        .WRITE_DATES_AS_TIMESTAMPS
-                        );
+        JsonMapper objectMapper =
+                JsonMapper.builder().build();
 
         mockMvc = MockMvcBuilders
                 .standaloneSetup(controller)
                 .setMessageConverters(
-                        new MappingJackson2HttpMessageConverter(
+                        new JacksonJsonHttpMessageConverter(
                                 objectMapper
                         )
                 )

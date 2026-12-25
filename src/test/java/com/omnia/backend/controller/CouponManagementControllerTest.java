@@ -1,6 +1,6 @@
 package com.omnia.backend.controller;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.omnia.backend.dto.request.CouponRequest;
 import com.omnia.backend.dto.response.CouponResponse;
 import com.omnia.backend.enums.DiscountType;
@@ -26,7 +26,7 @@ class CouponManagementControllerTest {
     ObjectMapper json;
     @BeforeEach void setup() {
         mvc = MockMvcBuilders.standaloneSetup(new CouponController(service), new OrganizationCouponController(service)).build();
-        json = new ObjectMapper().findAndRegisterModules();
+        json = new ObjectMapper();
     }
     private String body() throws Exception {
         return json.writeValueAsString(CouponRequest.builder().code("TEST10")

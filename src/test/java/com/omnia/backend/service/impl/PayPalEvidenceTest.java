@@ -1,7 +1,7 @@
 package com.omnia.backend.service.impl;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 import org.junit.jupiter.api.Test;
 import java.math.BigDecimal;
 import static org.junit.jupiter.api.Assertions.*;
@@ -45,8 +45,8 @@ class PayPalEvidenceTest {
     }
     @Test void rejectsMalformedProviderShapes()throws Exception{
         ObjectNode none=order();none.remove("purchase_units");assertThrows(IllegalArgumentException.class,()->verify(none));
-        ObjectNode two=order();((com.fasterxml.jackson.databind.node.ArrayNode)two.get("purchase_units")).add(two.at("/purchase_units/0").deepCopy());assertThrows(IllegalArgumentException.class,()->verify(two));
-        ObjectNode split=order();var captures=(com.fasterxml.jackson.databind.node.ArrayNode)split.at("/purchase_units/0/payments/captures");captures.add(captures.get(0).deepCopy());assertThrows(IllegalArgumentException.class,()->verify(split));
+        ObjectNode two=order();((tools.jackson.databind.node.ArrayNode)two.get("purchase_units")).add(two.at("/purchase_units/0").deepCopy());assertThrows(IllegalArgumentException.class,()->verify(two));
+        ObjectNode split=order();var captures=(tools.jackson.databind.node.ArrayNode)split.at("/purchase_units/0/payments/captures");captures.add(captures.get(0).deepCopy());assertThrows(IllegalArgumentException.class,()->verify(split));
         ObjectNode intent=order();intent.put("intent","AUTHORIZE");assertThrows(IllegalArgumentException.class,()->verify(intent));
         ObjectNode notDone=order();notDone.put("status","APPROVED");assertThrows(IllegalArgumentException.class,()->verify(notDone));
         ObjectNode badId=order();((ObjectNode)badId.at("/purchase_units/0/payments/captures/0")).put("id","bad id");assertThrows(IllegalArgumentException.class,()->verify(badId));

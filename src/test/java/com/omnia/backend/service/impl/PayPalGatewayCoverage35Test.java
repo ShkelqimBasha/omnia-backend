@@ -1,6 +1,6 @@
 package com.omnia.backend.service.impl;
 
-import com.fasterxml.jackson.databind.*;
+import tools.jackson.databind.*;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -221,7 +221,7 @@ class PayPalGatewayCoverage35Test {
         ReflectionTestUtils.setField(gateway,"file",credentials.toString());
         for(String base:new String[]{"http://api.example.com","https://api.example.com/redirect","https://user@api.example.com"}){ReflectionTestUtils.setField(gateway,"publicBase",base);assertFalse(gateway.ready());}
         ReflectionTestUtils.setField(gateway,"publicBase","https://api.example.com");
-        for(String field:List.of("clientId","clientSecret","merchantId","webhookId")){configure("client");var c=(com.fasterxml.jackson.databind.node.ObjectNode)json.readTree(credentials.toFile());c.put(field,"");json.writeValue(credentials.toFile(),c);assertFalse(gateway.ready());}
+        for(String field:List.of("clientId","clientSecret","merchantId","webhookId")){configure("client");var c=(tools.jackson.databind.node.ObjectNode)json.readTree(credentials.toFile());c.put(field,"");json.writeValue(credentials.toFile(),c);assertFalse(gateway.ready());}
         Files.writeString(credentials,"not-json");assertFalse(gateway.ready());assertThrows(IllegalStateException.class,gateway::requireReady);verifyNoInteractions(http);
     }
 }

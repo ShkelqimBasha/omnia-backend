@@ -1,6 +1,6 @@
 package com.omnia.backend.service.impl;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.omnia.backend.dto.request.CreateOrderRequest;
 import com.omnia.backend.enums.DeliveryZone;
 import org.junit.jupiter.api.Test;

@@ -1,6 +1,6 @@
 package com.omnia.backend.controller;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.omnia.backend.dto.request.PaymentRequest;
 import com.omnia.backend.dto.response.PaymentResponse;
 import com.omnia.backend.enums.PaymentMethod;
@@ -71,8 +71,7 @@ class PaymentControllerTest {
                 .standaloneSetup(controller)
                 .build();
 
-        objectMapper = new ObjectMapper()
-                .findAndRegisterModules();
+        objectMapper = new ObjectMapper();
     }
 
     @Test

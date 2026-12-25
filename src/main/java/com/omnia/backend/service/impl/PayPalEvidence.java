@@ -1,6 +1,6 @@
 package com.omnia.backend.service.impl;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import java.math.BigDecimal;
 
 /** Only provider evidence with the exact merchant, invoice, currency and gross amount can settle orders. */

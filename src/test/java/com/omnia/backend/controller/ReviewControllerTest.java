@@ -1,6 +1,6 @@
 package com.omnia.backend.controller;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.omnia.backend.dto.request.ReviewRequest;
 import com.omnia.backend.dto.response.ReviewResponse;
 import com.omnia.backend.service.interfaces.ReviewService;
@@ -52,8 +52,7 @@ class ReviewControllerTest {
                 .standaloneSetup(controller)
                 .build();
 
-        objectMapper = new ObjectMapper()
-                .findAndRegisterModules();
+        objectMapper = new ObjectMapper();
     }
 
     @Test

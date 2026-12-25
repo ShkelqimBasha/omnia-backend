@@ -1,7 +1,6 @@
 package com.omnia.backend.controller;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.SerializationFeature;
+import tools.jackson.databind.json.JsonMapper;
 import com.omnia.backend.enums.OrderStatus;
 import com.omnia.backend.service.interfaces.OrderService;
 import org.junit.jupiter.api.BeforeEach;
@@ -10,7 +9,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.MediaType;
-import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
+import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
@@ -37,18 +36,13 @@ class OrganizationOrderControllerTest {
                         orderService
                 );
 
-        ObjectMapper objectMapper =
-                new ObjectMapper()
-                        .findAndRegisterModules()
-                        .disable(
-                                SerializationFeature
-                                        .WRITE_DATES_AS_TIMESTAMPS
-                        );
+        JsonMapper objectMapper =
+                JsonMapper.builder().build();
 
         mockMvc = MockMvcBuilders
                 .standaloneSetup(controller)
                 .setMessageConverters(
-                        new MappingJackson2HttpMessageConverter(
+                        new JacksonJsonHttpMessageConverter(
                                 objectMapper
                         )
                 )

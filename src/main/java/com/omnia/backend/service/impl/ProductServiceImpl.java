@@ -17,6 +17,7 @@ import com.omnia.backend.security.service.CurrentUserService;
 import com.omnia.backend.security.service.OrganizationAccessService;
 import com.omnia.backend.service.interfaces.ProductService;
 import com.omnia.backend.specification.ProductSpecification;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.domain.*;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
@@ -356,8 +357,8 @@ public class ProductServiceImpl
                                         .hasAttributes(attributeFilters))
                                         .and(ProductSpecification
                                         .hasAnySize(sizes))
-                                        .and(seesHidden ? null : ProductSpecification.notHidden())
-                                        .and(seesPriceOnRequest ? null
+                                        .and(seesHidden ? Specification.unrestricted() : ProductSpecification.notHidden())
+                                        .and(seesPriceOnRequest ? Specification.unrestricted()
                                                 : ProductSpecification.notPriceOnRequest())
                                         .and(ProductSpecification.catalogFilters(
                                                 catalogFilters,

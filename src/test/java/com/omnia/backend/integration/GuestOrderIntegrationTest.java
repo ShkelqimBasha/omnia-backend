@@ -161,7 +161,7 @@ class GuestOrderIntegrationTest extends AbstractIntegrationTest {
 
         // Nobody's account owns it, and an account's checkout is not readable this way.
         long id = jdbc.queryForObject("SELECT MAX(id) FROM orders", Long.class);
-        assertEquals(500, mockMvc.perform(as(OTHER, get("/api/orders/" + id))).andReturn().getResponse().getStatus(),
+        assertEquals(403, mockMvc.perform(as(OTHER, get("/api/orders/" + id))).andReturn().getResponse().getStatus(),
                 "same refusal as for another buyer's order");
         jdbc.update("UPDATE checkout_groups SET user_id = (SELECT id FROM users WHERE email = ?)", OTHER);
         mockMvc.perform(get("/api/guest-orders/" + reference)).andExpect(status().isNotFound());

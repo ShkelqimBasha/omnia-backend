@@ -1176,7 +1176,7 @@ class OrderServiceImplTest {
 
         RuntimeException exception =
                 assertThrows(
-                        RuntimeException.class,
+                        org.springframework.security.access.AccessDeniedException.class,
                         () -> orderService.getOrderById(50L)
                 );
 

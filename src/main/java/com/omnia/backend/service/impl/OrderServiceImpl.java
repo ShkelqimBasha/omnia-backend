@@ -309,7 +309,7 @@ public class OrderServiceImpl implements OrderService {
                 .orElseThrow(() -> new ResourceNotFoundException("Order not found"));
 
         if (!isBuyer(order, user)) {
-            throw new RuntimeException("You are not allowed to access this order");
+            throw new org.springframework.security.access.AccessDeniedException("You are not allowed to access this order");
         }
 
         List<OrderItem> items = orderItemRepository.findByOrderId(order.getId());
@@ -330,7 +330,7 @@ public class OrderServiceImpl implements OrderService {
                 );
 
         if (!isBuyer(order, user)) {
-            throw new RuntimeException(
+            throw new org.springframework.security.access.AccessDeniedException(
                     "You are not allowed to cancel this order"
             );
         }

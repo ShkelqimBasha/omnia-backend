@@ -420,7 +420,7 @@ class ReviewServiceImplTest {
 
         RuntimeException exception =
                 assertThrows(
-                        RuntimeException.class,
+                        org.springframework.security.access.AccessDeniedException.class,
                         () -> reviewService.updateReview(
                                 100L,
                                 request
@@ -490,7 +490,7 @@ class ReviewServiceImplTest {
 
         RuntimeException exception =
                 assertThrows(
-                        RuntimeException.class,
+                        org.springframework.security.access.AccessDeniedException.class,
                         () -> reviewService.deleteReview(100L)
                 );
 

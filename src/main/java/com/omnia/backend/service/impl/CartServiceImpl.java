@@ -130,7 +130,7 @@ public class CartServiceImpl implements CartService {
                 .orElseThrow(() -> new ResourceNotFoundException("Cart item not found"));
 
         if (!item.getCart().getId().equals(cart.getId())) {
-            throw new RuntimeException("You are not allowed to update this cart item");
+            throw new org.springframework.security.access.AccessDeniedException("You are not allowed to update this cart item");
         }
 
         if (com.omnia.backend.catalog.ListingRules.kindOf(item.getProduct())
@@ -160,7 +160,7 @@ public class CartServiceImpl implements CartService {
                 .orElseThrow(() -> new ResourceNotFoundException("Cart item not found"));
 
         if (!item.getCart().getId().equals(cart.getId())) {
-            throw new RuntimeException("You are not allowed to remove this cart item");
+            throw new org.springframework.security.access.AccessDeniedException("You are not allowed to remove this cart item");
         }
 
         cartItemRepository.delete(item);

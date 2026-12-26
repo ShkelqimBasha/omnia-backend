@@ -24,7 +24,7 @@ RUN mvn --batch-mode \
 ############################
 # Stage 2: Runtime
 ############################
-FROM eclipse-temurin:21-jre-jammy AS runtime
+FROM eclipse-temurin:25-jre-jammy AS runtime
 
 WORKDIR /app
 

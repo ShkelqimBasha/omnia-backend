@@ -72,7 +72,7 @@ public class AddressServiceImpl implements AddressService {
                 .orElseThrow(() -> new ResourceNotFoundException("Address not found"));
 
         if (!address.getUser().getId().equals(user.getId())) {
-            throw new RuntimeException("You are not allowed to update this address");
+            throw new org.springframework.security.access.AccessDeniedException("You are not allowed to update this address");
         }
 
         address.setCountry(request.getCountry());
@@ -96,7 +96,7 @@ public class AddressServiceImpl implements AddressService {
                 .orElseThrow(() -> new ResourceNotFoundException("Address not found"));
 
         if (!address.getUser().getId().equals(user.getId())) {
-            throw new RuntimeException("You are not allowed to delete this address");
+            throw new org.springframework.security.access.AccessDeniedException("You are not allowed to delete this address");
         }
 
         addressRepository.delete(address);

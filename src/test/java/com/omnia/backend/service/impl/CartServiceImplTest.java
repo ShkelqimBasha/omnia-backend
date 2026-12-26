@@ -374,7 +374,7 @@ class CartServiceImplTest {
 
         RuntimeException exception =
                 assertThrows(
-                        RuntimeException.class,
+                        org.springframework.security.access.AccessDeniedException.class,
                         () -> cartService.updateItem(
                                 100L,
                                 updateRequest
@@ -455,7 +455,7 @@ class CartServiceImplTest {
 
         RuntimeException exception =
                 assertThrows(
-                        RuntimeException.class,
+                        org.springframework.security.access.AccessDeniedException.class,
                         () -> cartService.removeItem(100L)
                 );
 

@@ -123,7 +123,7 @@ public class ReviewServiceImpl implements ReviewService {
                 .orElseThrow(() -> new ResourceNotFoundException("Review not found"));
 
         if (!review.getUser().getId().equals(user.getId())) {
-            throw new RuntimeException("You are not allowed to update this review");
+            throw new org.springframework.security.access.AccessDeniedException("You are not allowed to update this review");
         }
 
         review.setRating(request.getRating());
@@ -144,7 +144,7 @@ public class ReviewServiceImpl implements ReviewService {
                 .orElseThrow(() -> new ResourceNotFoundException("Review not found"));
 
         if (!review.getUser().getId().equals(user.getId())) {
-            throw new RuntimeException("You are not allowed to delete this review");
+            throw new org.springframework.security.access.AccessDeniedException("You are not allowed to delete this review");
         }
 
         deleteWithPhotos(review);

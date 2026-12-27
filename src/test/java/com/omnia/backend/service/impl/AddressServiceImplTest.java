@@ -277,7 +277,7 @@ class AddressServiceImplTest {
 
         RuntimeException exception =
                 assertThrows(
-                        RuntimeException.class,
+                        org.springframework.security.access.AccessDeniedException.class,
                         () -> addressService.updateAddress(
                                 10L,
                                 addressRequest
@@ -345,7 +345,7 @@ class AddressServiceImplTest {
 
         RuntimeException exception =
                 assertThrows(
-                        RuntimeException.class,
+                        org.springframework.security.access.AccessDeniedException.class,
                         () -> addressService.deleteAddress(10L)
                 );
 

@@ -1616,7 +1616,7 @@ class OrderServiceImplTest {
                 .items(List.of(CreateOrderItemRequest.builder().productId(33L).quantity(1).build())).build();
 
         OrderResponse exactly = orderService.createOrder(request);
-        assertEquals(new BigDecimal("5.56"), exactly.getShippingFee());
+        assertEquals(new BigDecimal("3.89"), exactly.getShippingFee());
         assertEquals("Rruga e Tiranës 5, Durrës", exactly.getShippingAddress());
 
         product.setPriceLek(new BigDecimal("6001.00"));

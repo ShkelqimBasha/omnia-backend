@@ -208,11 +208,11 @@ class GuestOrderIntegrationTest extends AbstractIntegrationTest {
         JsonNode standard = body(mockMvc.perform(get("/api/guest-orders/options")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.expressSurcharge").value(5.0))
                 .andExpect(jsonPath("$.standard.tiranaFeeLek").value(200))
-                .andExpect(jsonPath("$.standard.otherCityFeeLek").value(500))
+                .andExpect(jsonPath("$.standard.otherCityFeeLek").value(350))
                 .andExpect(jsonPath("$.standard.freeAboveLek").value(6000))).get("standard");
         mockMvc.perform(as(OTHER, get("/api/orders/checkout/delivery-options"))).andExpect(status().isOk())
                 .andExpect(jsonPath("$.expressSurcharge").value(5.0))
-                .andExpect(jsonPath("$.standard.otherCityFeeLek").value(500));
+                .andExpect(jsonPath("$.standard.otherCityFeeLek").value(350));
 
         // "Tiranë" in order(): the Tirana fee, and the zone the buyer was shown agrees.
         order(key(), "0691234567", ",\"deliveryZone\":\"TIRANA\"").andExpect(status().isCreated())

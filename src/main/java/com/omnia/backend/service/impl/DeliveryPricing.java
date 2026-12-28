@@ -19,7 +19,7 @@ public final class DeliveryPricing {
     /** Standard delivery fee per seller in Tirana, up to {@link #FREE_ABOVE_LEK}. */
     public static final BigDecimal TIRANA_FEE_LEK = new BigDecimal("200");
     /** Standard delivery fee per seller in every other city, up to {@link #FREE_ABOVE_LEK}. */
-    public static final BigDecimal OTHER_CITY_FEE_LEK = new BigDecimal("500");
+    public static final BigDecimal OTHER_CITY_FEE_LEK = new BigDecimal("350");
     private DeliveryPricing() {}
 
     /**

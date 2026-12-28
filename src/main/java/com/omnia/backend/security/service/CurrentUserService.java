@@ -42,7 +42,7 @@ public class CurrentUserService {
         Authentication authentication =
                 getAuthentication();
 
-        if (!isAuthenticated(authentication)) {
+        if (!isUser(authentication)) {
             throw new AccessDeniedException(
                     "Authenticated user is required"
             );
@@ -61,7 +61,7 @@ public class CurrentUserService {
         Authentication authentication =
                 getAuthentication();
 
-        if (!isAuthenticated(authentication)) {
+        if (!isUser(authentication)) {
             return Optional.empty();
         }
 
@@ -134,6 +134,18 @@ public class CurrentUserService {
                     "Platform administrator access is required"
             );
         }
+    }
+
+    /**
+     * A signed-in person. A request made with an integration token is authenticated but is
+     * nobody's account: it must never be resolved to a user, whatever a username happens to be.
+     */
+    private boolean isUser(
+            Authentication authentication
+    ) {
+        return isAuthenticated(authentication)
+                && !(authentication instanceof
+                com.omnia.backend.security.integration.IntegrationAuthentication);
     }
 
     private boolean isAuthenticated(

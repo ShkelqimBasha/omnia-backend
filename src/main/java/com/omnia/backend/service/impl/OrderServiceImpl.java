@@ -1077,6 +1077,13 @@ public class OrderServiceImpl implements OrderService {
         Authentication authentication =
                 SecurityContextHolder.getContext().getAuthentication();
 
+        // An integration token acts for its shop and is nobody's account: a status change it
+        // makes is recorded without a user, never under a username that happens to match.
+        if (authentication instanceof
+                com.omnia.backend.security.integration.IntegrationAuthentication) {
+            return null;
+        }
+
         String usernameOrEmail = authentication.getName();
 
         return userRepository.findByEmail(usernameOrEmail)

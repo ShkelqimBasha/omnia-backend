@@ -2,6 +2,8 @@ package com.omnia.backend.security.config;
 
 import com.omnia.backend.config.CorsProperties;
 import com.omnia.backend.security.filter.JwtAuthenticationFilter;
+import com.omnia.backend.security.integration.IntegrationAuthentication;
+import com.omnia.backend.security.integration.IntegrationTokenFilter;
 import com.omnia.backend.security.handler.RestAccessDeniedHandler;
 import com.omnia.backend.security.handler.RestAuthenticationEntryPoint;
 import com.omnia.backend.security.service.CustomUserDetailsService;
@@ -36,6 +38,8 @@ public class SecurityConfig {
             userDetailsService;
 
     private final CorsProperties corsProperties;
+    private final IntegrationTokenFilter
+            integrationTokenFilter;
 
     private final RestAuthenticationEntryPoint
             authenticationEntryPoint;
@@ -49,8 +53,11 @@ public class SecurityConfig {
             CorsProperties corsProperties,
             RestAuthenticationEntryPoint
                     authenticationEntryPoint,
-            RestAccessDeniedHandler accessDeniedHandler
+            RestAccessDeniedHandler accessDeniedHandler,
+            IntegrationTokenFilter integrationTokenFilter
     ) {
+        this.integrationTokenFilter =
+                integrationTokenFilter;
         this.jwtAuthenticationFilter =
                 jwtAuthenticationFilter;
 
@@ -167,12 +174,26 @@ public class SecurityConfig {
                                 "ADMIN"
                         )
 
+                        // The integration API: only a request authenticated with an integration
+                        // token (IntegrationTokenFilter). A user's JWT does not open it.
+                        .requestMatchers(
+                                "/api/integrations/**"
+                        )
+                        .hasRole(
+                                IntegrationAuthentication.ROLE
+                        )
+
                         .anyRequest()
                         .authenticated()
                 )
 
                 .userDetailsService(
                         userDetailsService
+                )
+
+                .addFilterBefore(
+                        integrationTokenFilter,
+                        UsernamePasswordAuthenticationFilter.class
                 )
 
                 .addFilterBefore(

@@ -1,6 +1,6 @@
 package com.omnia.backend.controller;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.omnia.backend.common.exception.GlobalExceptionHandler;
 import com.omnia.backend.dto.request.ProductVariantRequest;
 import com.omnia.backend.dto.response.ProductVariantResponse;
@@ -60,8 +60,7 @@ class ProductVariantControllerTest {
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .build();
 
-        objectMapper = new ObjectMapper()
-                .findAndRegisterModules();
+        objectMapper = new ObjectMapper();
     }
 
     @Test

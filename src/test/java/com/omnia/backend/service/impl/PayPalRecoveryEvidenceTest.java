@@ -1,8 +1,8 @@
 package com.omnia.backend.service.impl;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 import com.omnia.backend.service.impl.PayPalRecoveryEvidence.Action;
 import com.omnia.backend.service.impl.PayPalRecoveryEvidence.Snapshot;
 import org.junit.jupiter.api.Test;

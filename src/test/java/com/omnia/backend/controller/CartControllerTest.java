@@ -1,6 +1,6 @@
 package com.omnia.backend.controller;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.omnia.backend.dto.request.AddToCartRequest;
 import com.omnia.backend.dto.request.UpdateCartItemRequest;
 import com.omnia.backend.dto.response.CartItemResponse;
@@ -60,8 +60,7 @@ class CartControllerTest {
                 .standaloneSetup(controller)
                 .build();
 
-        objectMapper = new ObjectMapper()
-                .findAndRegisterModules();
+        objectMapper = new ObjectMapper();
     }
 
     @Test

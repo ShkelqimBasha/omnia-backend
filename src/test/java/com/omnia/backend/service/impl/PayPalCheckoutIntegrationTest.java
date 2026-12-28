@@ -12,8 +12,8 @@ import com.omnia.backend.dto.response.CheckoutResponse;
 import com.omnia.backend.security.service.CurrentUserService;
 import com.omnia.backend.service.interfaces.CheckoutService;
 import com.omnia.backend.service.interfaces.OrderService;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.BeforeEach;
@@ -311,7 +311,7 @@ class PayPalCheckoutIntegrationTest extends AbstractIntegrationTest {
     }
     private JsonNode partiallyRefunded(String... values)throws Exception{
         JsonNode n=evidence("COMPLETED","PARTIALLY_REFUNDED");
-        var refunds=((com.fasterxml.jackson.databind.node.ObjectNode)n.path("purchase_units").get(0).path("payments")).putArray("refunds");
+        var refunds=((tools.jackson.databind.node.ObjectNode)n.path("purchase_units").get(0).path("payments")).putArray("refunds");
         for(String v:values){var r=refunds.addObject().put("status","COMPLETED");r.putObject("amount").put("currency_code","EUR").put("value",v);}
         return n;
     }

@@ -1,6 +1,6 @@
 package com.omnia.backend.security.handler;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.omnia.backend.common.response.ErrorResponse;
 import com.omnia.backend.common.response.ErrorResponseFactory;
 import jakarta.servlet.http.HttpServletRequest;

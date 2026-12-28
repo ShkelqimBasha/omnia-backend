@@ -1,6 +1,6 @@
 package com.omnia.backend.service.impl;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.omnia.backend.common.exception.ConflictException;
 import com.omnia.backend.common.exception.ResourceNotFoundException;
 import com.omnia.backend.entity.User;

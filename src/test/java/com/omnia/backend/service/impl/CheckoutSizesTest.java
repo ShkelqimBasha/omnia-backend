@@ -192,7 +192,7 @@ class CheckoutSizesTest {
     @Test
     void unsizedRequestJsonHasNoVariantField() throws Exception {
         // PayPal checkout keys hash the request JSON; unsized requests must hash as before.
-        String json = new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(item(20L, null, 1));
+        String json = new tools.jackson.databind.ObjectMapper().writeValueAsString(item(20L, null, 1));
         assertFalse(json.contains("variantId"), json);
     }
 }

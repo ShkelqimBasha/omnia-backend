@@ -1,6 +1,6 @@
 package com.omnia.backend.controller;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.omnia.backend.dto.request.CreateOrderRequest;
 import com.omnia.backend.service.impl.PayPalCheckoutService;
 import com.omnia.backend.service.impl.PayPalGateway;

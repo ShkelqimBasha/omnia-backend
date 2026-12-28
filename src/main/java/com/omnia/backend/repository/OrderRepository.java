@@ -36,8 +36,9 @@ public interface OrderRepository
     );
 
     @Query("""
-            select count(distinct coalesce(cast(orders.user.id as string), orders.shippingPhone))
+            select count(distinct coalesce(cast(buyer.id as string), orders.shippingPhone))
             from Order orders
+            left join orders.user buyer
             where orders.status <> :excludedStatus
             """)
     long countDistinctCustomersExcludingStatus(
@@ -46,8 +47,9 @@ public interface OrderRepository
     );
 
     @Query("""
-            select count(distinct coalesce(cast(orders.user.id as string), orders.shippingPhone))
+            select count(distinct coalesce(cast(buyer.id as string), orders.shippingPhone))
             from Order orders
+            left join orders.user buyer
             where orders.organization.id = :organizationId
               and orders.status <> :excludedStatus
             """)

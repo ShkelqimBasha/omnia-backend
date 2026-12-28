@@ -1,7 +1,7 @@
 package com.omnia.backend.service.impl;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.net.URI;
@@ -140,7 +140,7 @@ public final class PayPalPromotionGateway {
         try {
             return send(request.header("Content-Type", "application/json")
                     .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body))));
-        } catch (IOException ex) {
+        } catch (tools.jackson.core.JacksonException ex) {
             throw new IllegalStateException("Could not prepare the PayPal promotion request");
         }
     }
@@ -162,7 +162,7 @@ public final class PayPalPromotionGateway {
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
             throw new IllegalStateException("PayPal promotion request interrupted");
-        } catch (IOException ex) {
+        } catch (IOException | tools.jackson.core.JacksonException ex) {
             throw new IllegalStateException("PayPal promotion request could not be confirmed");
         }
     }

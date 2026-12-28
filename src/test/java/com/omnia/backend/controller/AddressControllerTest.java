@@ -1,6 +1,6 @@
 package com.omnia.backend.controller;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.omnia.backend.dto.request.AddressRequest;
 import com.omnia.backend.dto.response.AddressResponse;
 import com.omnia.backend.service.interfaces.AddressService;
@@ -52,8 +52,7 @@ class AddressControllerTest {
                 .standaloneSetup(controller)
                 .build();
 
-        objectMapper = new ObjectMapper()
-                .findAndRegisterModules();
+        objectMapper = new ObjectMapper();
     }
 
     @Test

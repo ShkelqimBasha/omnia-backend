@@ -31,7 +31,8 @@ class GlobalExceptionHandlerTest {
         NoResourceFoundException exception =
                 new NoResourceFoundException(
                         HttpMethod.GET,
-                        "/v3/api-docs"
+                        "/v3/api-docs",
+                        "v3/api-docs"
                 );
 
         ResponseEntity<ErrorResponse> response =

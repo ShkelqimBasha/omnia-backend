@@ -204,28 +204,28 @@ class DeliveryCheckoutServiceImplTest {
         return checkoutService.checkout(request).getOrders().stream().map(o -> o.getShippingFee().toPlainString()).toList();
     }
 
-    // No rates service here: the seeded 89.91 Lek per euro, so 200 L = 2.22 and 500 L = 5.56.
+    // No rates service here: the seeded 89.91 Lek per euro, so 200 L = 2.22 and 350 L = 3.89.
 
     @Test void theFeeFollowsTheCity() {
         CreateOrderRequest request = standard("Rruga e Tiranës 5", "Tiranë", "20.00");
         assertEquals(List.of("2.22"), fees(request));
         request.setShippingCity("Durrës");
-        assertEquals(List.of("5.56"), fees(request));
+        assertEquals(List.of("3.89"), fees(request));
     }
 
     @Test void withoutACityTheAddressDecidesAndAnUnclearOneIsAnotherCity() {
         CreateOrderRequest request = standard("Rruga X 5, Tirana", null, "20.00");
         assertEquals(List.of("2.22"), fees(request));
         request.setShippingAddress("Rruga X 5");
-        assertEquals(List.of("5.56"), fees(request));
+        assertEquals(List.of("3.89"), fees(request));
     }
 
     @Test void eachSellerPaysItsOwnFeeAndIsFreeOnlyAboveSixThousandLek() {
         CheckoutResponse result = checkoutService.checkout(
                 standard("Rruga X 5", "Vlorë", "6000 L", "6001 L", "66.78", "66.79"));
-        assertEquals(List.of("5.56", "0.00", "5.56", "0.00"),
+        assertEquals(List.of("3.89", "0.00", "3.89", "0.00"),
                 result.getOrders().stream().map(o -> o.getShippingFee().toPlainString()).toList());
-        assertEquals(new BigDecimal("11.12"), result.getShippingFee());
+        assertEquals(new BigDecimal("7.78"), result.getShippingFee());
         assertEquals("Rruga X 5, Vlorë", result.getOrders().get(0).getShippingAddress());
         assertEquals(0, new BigDecimal("89.91").compareTo(result.getOrders().get(0).getLekRate()));
     }
@@ -246,13 +246,13 @@ class DeliveryCheckoutServiceImplTest {
         when(couponRepository.findByCodeForUpdate("FALAS")).thenReturn(Optional.of(Coupon.builder().id(1L).code("FALAS")
                 .organization(Organization.builder().id(1L).build()).status(CouponStatus.ACTIVE)
                 .discountType(DiscountType.FREE_SHIPPING).discountValue(BigDecimal.ZERO).build()));
-        assertEquals(List.of("0.00", "5.56"), fees(request));
+        assertEquals(List.of("0.00", "3.89"), fees(request));
     }
 
     @Test void expressIsAddedToTheCityFee() {
         CreateOrderRequest request = standard("Rruga X 5", "Durrës", "20.00");
         request.setDeliveryMethod(com.omnia.backend.enums.DeliveryMethod.EXPRESS_24H);
-        assertEquals(List.of("10.56"), fees(request));
+        assertEquals(List.of("8.89"), fees(request));
     }
 
     @Test void aZoneThatContradictsTheCityFailsBeforeStockIsChanged() {

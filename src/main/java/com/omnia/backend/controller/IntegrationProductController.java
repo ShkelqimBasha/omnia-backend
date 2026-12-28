@@ -49,6 +49,18 @@ public class IntegrationProductController {
         return products.get(principal, externalId);
     }
 
+    /**
+     * Sets stock, checked against the stock the caller expects. 200: applied. 409 with the same
+     * body shape: an expected value was wrong, nothing changed, the body shows the real stock.
+     */
+    @PutMapping("/api/integrations/v1/products/{externalId}/stock")
+    public ResponseEntity<IntegrationProductService.StockResult> stock(
+            @AuthenticationPrincipal IntegrationPrincipal principal, @PathVariable String externalId,
+            @RequestBody IntegrationProductService.StockRequest request) {
+        IntegrationProductService.StockResult result = products.setStock(principal, externalId, request);
+        return ResponseEntity.status(result.applied() ? HttpStatus.OK : HttpStatus.CONFLICT).body(result);
+    }
+
     @GetMapping("/api/integrations/v1/products")
     public IntegrationProductService.ProductPage list(@AuthenticationPrincipal IntegrationPrincipal principal,
                                                       @RequestParam(defaultValue = "0") int page,

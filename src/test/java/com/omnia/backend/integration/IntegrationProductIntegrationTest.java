@@ -238,7 +238,7 @@ class IntegrationProductIntegrationTest extends AbstractIntegrationTest {
     @Test
     void aTokenWithoutTheProductScopeCannotReadOrWriteProducts() throws Exception {
         upsert(token, "SKU-1", product("Çanta", "20.00", 3, general)).andExpect(status().isCreated());
-        String ordersOnly = token(owner, shop, "ORDERS_READ", "STOCK_WRITE");
+        String ordersOnly = token(owner, shop, "ORDERS_READ", "ORDERS_WRITE");
         upsert(ordersOnly, "SKU-2", product("Jo", "5.00", 1, general)).andExpect(status().isForbidden());
         upsert(ordersOnly, "SKU-1", product("Jo", "5.00", 1, general)).andExpect(status().isForbidden());
         mockMvc.perform(get(PRODUCTS + "/SKU-1").header(HttpHeaders.AUTHORIZATION, "Bearer " + ordersOnly))
@@ -361,6 +361,136 @@ class IntegrationProductIntegrationTest extends AbstractIntegrationTest {
             pool.shutdownNow();
         }
         assertThat(productsOf(shop)).isEqualTo(1);
+    }
+
+    // ------------------------------------------------------------------- stock
+
+    @Test
+    void stockIsSetOnlyWhenTheExpectedValueIsRight() throws Exception {
+        long id = body(upsert(token, "SKU-1", product("Çanta", "20.00", 7, general))
+                .andExpect(status().isCreated()).andReturn()).get("id").asLong();
+        String stockToken = token(owner, shop, "STOCK_WRITE");
+
+        stock(stockToken, "SKU-1", "{\"stock\":12,\"expectedStock\":7}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.applied").value(true))
+                .andExpect(jsonPath("$.product.stock").value(12));
+
+        // One was sold on Omnia; the caller still believes 12.
+        jdbc.update("UPDATE products SET stock = 11 WHERE id = ?", id);
+        stock(stockToken, "SKU-1", "{\"stock\":20,\"expectedStock\":12}")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.applied").value(false))
+                .andExpect(jsonPath("$.product.stock").value(11));
+        assertThat(jdbc.queryForObject("SELECT stock FROM products WHERE id = ?", Integer.class, id)).isEqualTo(11);
+
+        // Without an expected value nothing is written, unless the caller says so outright.
+        stock(stockToken, "SKU-1", "{\"stock\":20}").andExpect(status().isBadRequest());
+        assertThat(jdbc.queryForObject("SELECT stock FROM products WHERE id = ?", Integer.class, id)).isEqualTo(11);
+        stock(stockToken, "SKU-1", "{\"stock\":20,\"force\":true}")
+                .andExpect(status().isOk()).andExpect(jsonPath("$.product.stock").value(20));
+
+        // A stock-only token may read the product it keeps in step.
+        mockMvc.perform(get(PRODUCTS + "/SKU-1").header(HttpHeaders.AUTHORIZATION, "Bearer " + stockToken))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.stock").value(20));
+    }
+
+    @Test
+    void stockOfSizesIsSetTogetherOrNotAtAll() throws Exception {
+        String sizes = ",\"sizes\":[{\"value\":\"M\",\"stock\":3},{\"value\":\"L\",\"stock\":2},{\"value\":\"XL\",\"stock\":4}]";
+        long id = body(upsert(token, "TSHIRT", sized("Bluzë", clothing, sizes))
+                .andExpect(status().isCreated()).andReturn()).get("id").asLong();
+        String stockToken = token(owner, shop, "STOCK_WRITE");
+
+        // Only the sizes that are sent change; the product's stock is their sum.
+        stock(stockToken, "TSHIRT", "{\"sizes\":[{\"value\":\"m\",\"stock\":10,\"expectedStock\":3}]}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.product.stock").value(16));
+        assertThat(sizeStock(id, "M")).isEqualTo(10);
+        assertThat(sizeStock(id, "L")).isEqualTo(2);
+
+        // L is right, XL is wrong: neither is written.
+        stock(stockToken, "TSHIRT", "{\"sizes\":[{\"value\":\"L\",\"stock\":0,\"expectedStock\":2},"
+                + "{\"value\":\"XL\",\"stock\":0,\"expectedStock\":9}]}")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.applied").value(false))
+                .andExpect(jsonPath("$.product.stock").value(16));
+        assertThat(sizeStock(id, "L")).isEqualTo(2);
+        assertThat(sizeStock(id, "XL")).isEqualTo(4);
+
+        stock(stockToken, "TSHIRT", "{\"stock\":5,\"expectedStock\":16}").andExpect(status().isBadRequest());
+        stock(stockToken, "TSHIRT", "{\"sizes\":[]}").andExpect(status().isBadRequest());
+        stock(stockToken, "TSHIRT", "{\"sizes\":[{\"value\":\"S\",\"stock\":1,\"expectedStock\":0}]}")
+                .andExpect(status().isBadRequest());
+        stock(stockToken, "TSHIRT", "{\"sizes\":[{\"value\":\"M\",\"stock\":1,\"expectedStock\":10},"
+                + "{\"value\":\"M\",\"stock\":2,\"expectedStock\":10}]}").andExpect(status().isBadRequest());
+        assertThat(jdbc.queryForObject("SELECT stock FROM products WHERE id = ?", Integer.class, id)).isEqualTo(16);
+    }
+
+    @Test
+    void stockRequestsThatAreWrongOrNotAllowedChangeNothing() throws Exception {
+        long id = body(upsert(token, "SKU-1", product("Çanta", "20.00", 7, general))
+                .andExpect(status().isCreated()).andReturn()).get("id").asLong();
+        String stockToken = token(owner, shop, "STOCK_WRITE");
+
+        // The product token has no stock scope; the other shop's token does not see the product.
+        stock(token, "SKU-1", "{\"stock\":1,\"expectedStock\":7}").andExpect(status().isForbidden());
+        String otherStock = token(otherOwner, otherShop, "STOCK_WRITE");
+        stock(otherStock, "SKU-1", "{\"stock\":1,\"expectedStock\":7}").andExpect(status().isNotFound());
+        stock(stockToken, "SKU-9", "{\"stock\":1,\"expectedStock\":7}").andExpect(status().isNotFound());
+
+        stock(stockToken, "SKU-1", "{\"stock\":-1,\"expectedStock\":7}").andExpect(status().isBadRequest());
+        stock(stockToken, "SKU-1", "{\"stock\":1000001,\"expectedStock\":7}").andExpect(status().isBadRequest());
+        stock(stockToken, "SKU-1", "{\"expectedStock\":7}").andExpect(status().isBadRequest());
+        stock(stockToken, "SKU-1", "{\"sizes\":[{\"value\":\"M\",\"stock\":1,\"expectedStock\":7}]}")
+                .andExpect(status().isBadRequest());
+        // A stock token cannot create or change the product itself.
+        upsert(stockToken, "SKU-1", product("Jo", "1.00", 1, general)).andExpect(status().isForbidden());
+        assertThat(jdbc.queryForObject("SELECT stock FROM products WHERE id = ?", Integer.class, id)).isEqualTo(7);
+        assertThat(jdbc.queryForObject("SELECT name FROM products WHERE id = ?", String.class, id)).isEqualTo("Çanta");
+
+        jdbc.update("UPDATE products SET status = 'INACTIVE' WHERE id = ?", id);
+        stock(stockToken, "SKU-1", "{\"stock\":1,\"expectedStock\":7}")
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.applied").doesNotExist());
+        assertThat(jdbc.queryForObject("SELECT stock FROM products WHERE id = ?", Integer.class, id)).isEqualTo(7);
+    }
+
+    @Test
+    void ofManyStockWritesAtOnceWithTheSameExpectedValueExactlyOneIsApplied() throws Exception {
+        long id = body(upsert(token, "SKU-1", product("Çanta", "20.00", 10, general))
+                .andExpect(status().isCreated()).andReturn()).get("id").asLong();
+        String stockToken = token(owner, shop, "STOCK_WRITE");
+        int callers = 8;
+        ExecutorService pool = Executors.newFixedThreadPool(callers);
+        CountDownLatch start = new CountDownLatch(1);
+        List<Integer> statuses = new ArrayList<>();
+        try {
+            List<Future<Integer>> results = new ArrayList<>();
+            for (int i = 0; i < callers; i++) {
+                int target = 20 + i;
+                Callable<Integer> call = () -> {
+                    start.await();
+                    return stock(stockToken, "SKU-1", "{\"stock\":" + target + ",\"expectedStock\":10}")
+                            .andReturn().getResponse().getStatus();
+                };
+                results.add(pool.submit(call));
+            }
+            start.countDown();
+            for (Future<Integer> result : results) {
+                statuses.add(result.get(60, TimeUnit.SECONDS));
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+        assertThat(statuses).containsOnly(200, 409);
+        assertThat(statuses.stream().filter(status -> status == 200).count()).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT stock FROM products WHERE id = ?", Integer.class, id)).isBetween(20, 27);
+    }
+
+    private ResultActions stock(String rawToken, String externalId, String body) throws Exception {
+        return mockMvc.perform(put(PRODUCTS + "/{externalId}/stock", externalId)
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + rawToken)
+                .contentType(MediaType.APPLICATION_JSON).content(body));
     }
 
     // ----------------------------------------------------------------- helpers

@@ -59,6 +59,21 @@ public class IntegrationProductService {
     public record Upserted(boolean created, ProductView product) {
     }
 
+    /** One size of a product with sizes; {@code color} only for a product with colours. */
+    public record SizeStockRequest(String value, String color, Integer stock, Integer expectedStock) {
+    }
+
+    /**
+     * New stock. A product without sizes: {@code stock} and {@code expectedStock}. A product with
+     * sizes: {@code sizes}, only the ones to change. {@code force} skips the expected values.
+     */
+    public record StockRequest(Integer stock, Integer expectedStock, List<SizeStockRequest> sizes, Boolean force) {
+    }
+
+    /** {@code applied} false: an expected value was wrong, nothing changed, {@code product} is as stored. */
+    public record StockResult(boolean applied, ProductView product) {
+    }
+
     public record ProductPage(List<ProductView> items, int page, int size, long total) {
     }
 
@@ -68,10 +83,12 @@ public class IntegrationProductService {
     private final ProductRepository productRepository;
     private final CategoryRepository categories;
     private final ProductMapper mapper;
+    private final NotificationWriter notifications;
 
     public IntegrationProductService(JdbcTemplate jdbc, EntityManager em, ProductService products,
                                      ProductRepository productRepository, CategoryRepository categories,
-                                     ProductMapper mapper) {
+                                     ProductMapper mapper, NotificationWriter notifications) {
+        this.notifications = notifications;
         this.jdbc = jdbc;
         this.em = em;
         this.products = products;
@@ -113,9 +130,118 @@ public class IntegrationProductService {
         return new Upserted(false, view(id));
     }
 
+    /**
+     * Sets stock, checked against what the caller believes it is now. The product row is locked
+     * the way checkout locks it, so a sale and this write never interleave: either the sale came
+     * first and the expected value no longer matches (nothing is written, the caller sees the real
+     * stock and decides again), or this write came first and the sale sees the new stock.
+     * All of a request is applied or none of it.
+     */
+    @Transactional
+    public StockResult setStock(IntegrationPrincipal principal, String externalId, StockRequest request) {
+        principal.require(IntegrationScope.STOCK_WRITE);
+        requireExternalId(externalId);
+        if (request == null) {
+            throw new IllegalArgumentException("A stock request is required");
+        }
+        long shop = principal.organizationId();
+        List<Long> ids = jdbc.queryForList("SELECT id FROM products WHERE organization_id=? AND external_id=?",
+                Long.class, shop, externalId);
+        if (ids.isEmpty()) {
+            throw new ResourceNotFoundException("Product not found");
+        }
+        long id = ids.get(0);
+        Product product = productRepository.findByIdForUpdate(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Product not found"));
+        if (product.getOrganization() == null || !java.util.Objects.equals(product.getOrganization().getId(), shop)) {
+            throw new ResourceNotFoundException("Product not found");
+        }
+        if (product.getStatus() == com.omnia.backend.enums.ProductStatus.INACTIVE) {
+            throw new ConflictException("This product was removed in Omnia and its stock cannot be changed");
+        }
+        boolean force = Boolean.TRUE.equals(request.force());
+        Integer before = product.getStock();
+        List<ProductVariant> listed = ProductSizes.listedSizesOf(product);
+
+        if (listed.isEmpty()) {
+            if (request.sizes() != null && !request.sizes().isEmpty()) {
+                throw new IllegalArgumentException("This product has no sizes: send \"stock\"");
+            }
+            requireQuantity(request.stock(), "stock");
+            requireExpected(request.expectedStock(), force);
+            if (!force && !request.expectedStock().equals(before == null ? 0 : before)) {
+                return new StockResult(false, view(id));
+            }
+            product.setStock(request.stock());
+        } else {
+            if (request.stock() != null || request.expectedStock() != null) {
+                throw new IllegalArgumentException("This product has sizes: send the stock of each size in \"sizes\"");
+            }
+            if (request.sizes() == null || request.sizes().isEmpty()) {
+                throw new IllegalArgumentException("Send at least one size in \"sizes\"");
+            }
+            CategoryKind kind = com.omnia.backend.catalog.ListingRules.kindOf(product);
+            Map<String, ProductVariant> byKey = new HashMap<>();
+            for (ProductVariant size : listed) {
+                byKey.put(size.getVariantValue() + "|" + ProductSizes.colorKey(size.getColor()), size);
+            }
+            Map<ProductVariant, Integer> changes = new java.util.LinkedHashMap<>();
+            boolean matches = true;
+            for (SizeStockRequest sent : request.sizes()) {
+                if (sent == null) {
+                    throw new IllegalArgumentException("A size cannot be empty");
+                }
+                ProductVariant size = byKey.get(
+                        ProductSizes.normalizeValue(kind, sent.value()) + "|" + ProductSizes.colorKey(sent.color()));
+                if (size == null) {
+                    throw new IllegalArgumentException("This product has no size " + sent.value()
+                            + (sent.color() == null || sent.color().isBlank() ? "" : " in the colour " + sent.color()));
+                }
+                if (changes.containsKey(size)) {
+                    throw new IllegalArgumentException("The size " + sent.value() + " is sent twice");
+                }
+                requireQuantity(sent.stock(), "stock");
+                requireExpected(sent.expectedStock(), force);
+                if (!force && !sent.expectedStock().equals(size.getStock() == null ? 0 : size.getStock())) {
+                    matches = false;
+                }
+                changes.put(size, sent.stock());
+            }
+            if (!matches) {
+                return new StockResult(false, view(id));
+            }
+            changes.forEach(ProductVariant::setStock);
+            com.omnia.backend.catalog.SizeStock.syncProductStock(product);
+        }
+
+        productRepository.save(product);
+        em.flush();
+        if (!java.util.Objects.equals(before, product.getStock())) {
+            notifications.low(product, java.util.UUID.randomUUID().toString());
+        }
+        return new StockResult(true, view(id));
+    }
+
+    private static void requireQuantity(Integer quantity, String field) {
+        if (quantity == null || quantity < 0 || quantity > ProductSizes.MAX_STOCK) {
+            throw new IllegalArgumentException("\"" + field + "\" must be between 0 and " + ProductSizes.MAX_STOCK);
+        }
+    }
+
+    private static void requireExpected(Integer expected, boolean force) {
+        if (force) {
+            return;
+        }
+        if (expected == null) {
+            throw new IllegalArgumentException("Send \"expectedStock\", the stock you believe Omnia has now, "
+                    + "or \"force\": true to set the stock whatever it is");
+        }
+        requireQuantity(expected, "expectedStock");
+    }
+
     @Transactional(readOnly = true)
     public ProductView get(IntegrationPrincipal principal, String externalId) {
-        principal.require(IntegrationScope.PRODUCTS_WRITE);
+        requireRead(principal);
         requireExternalId(externalId);
         List<Long> ids = jdbc.queryForList("SELECT id FROM products WHERE organization_id=? AND external_id=?",
                 Long.class, principal.organizationId(), externalId);
@@ -131,7 +257,7 @@ public class IntegrationProductService {
      */
     @Transactional(readOnly = true)
     public ProductPage list(IntegrationPrincipal principal, int page, int size, Boolean linked) {
-        principal.require(IntegrationScope.PRODUCTS_WRITE);
+        requireRead(principal);
         if (page < 0 || page > 100_000) {
             throw new IllegalArgumentException("page must be between 0 and 100000");
         }
@@ -218,6 +344,13 @@ public class IntegrationProductService {
             if (now != null) {
                 size.setStock(now);
             }
+        }
+    }
+
+    /** Reading products: a token that may write products or stock. */
+    private static void requireRead(IntegrationPrincipal principal) {
+        if (!principal.scopes().contains(IntegrationScope.STOCK_WRITE)) {
+            principal.require(IntegrationScope.PRODUCTS_WRITE);
         }
     }
 

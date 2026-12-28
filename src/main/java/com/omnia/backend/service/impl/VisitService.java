@@ -47,6 +47,12 @@ public class VisitService {
     static final int VIEWS_PER_HOUR = 300;
     static final int KEEP_DAYS = 400;
     static final int TOP = 10;
+    /*
+     * A tap on "Telefono" or "WhatsApp" is recorded by the web like a page, under an address no page
+     * has: /klikim/whatsapp/shitesi/7. Such rows are contacts, not page views.
+     */
+    static final String TAP_PATHS = "/klikim/%";
+    static final int MAX_CONTACTS = 200;
 
     private static final Logger log = LoggerFactory.getLogger(VisitService.class);
     private static final ZoneId TIRANA = ZoneId.of("Europe/Tirane");
@@ -180,7 +186,8 @@ public class VisitService {
 
         Map<LocalDate, long[]> perDay = new HashMap<>();
         db.query(
-                "SELECT day, COUNT(DISTINCT visitor_hash), COUNT(*) FROM page_views WHERE day>=? AND day<=? GROUP BY day",
+                "SELECT day, COUNT(DISTINCT visitor_hash), COUNT(*) FROM page_views"
+                        + " WHERE day>=? AND day<=? AND path NOT LIKE '" + TAP_PATHS + "' GROUP BY day",
                 rs -> { perDay.put(rs.getDate(1).toLocalDate(), new long[]{rs.getLong(2), rs.getLong(3)}); },
                 sqlFrom, sqlToday);
         List<VisitStatisticsResponse.Day> daily = new ArrayList<>();
@@ -195,7 +202,15 @@ public class VisitService {
 
         List<VisitStatisticsResponse.Page> pages = db.query(
                 "SELECT path, COUNT(DISTINCT day, visitor_hash) v, COUNT(*) n FROM page_views"
-                        + " WHERE day>=? AND day<=? AND product_id IS NULL GROUP BY path ORDER BY n DESC, path LIMIT " + TOP,
+                        + " WHERE day>=? AND day<=? AND product_id IS NULL AND path NOT LIKE '" + TAP_PATHS + "'"
+                        + " GROUP BY path ORDER BY n DESC, path LIMIT " + TOP,
+                (rs, i) -> new VisitStatisticsResponse.Page(rs.getString(1), rs.getLong(2), rs.getLong(3)),
+                sqlFrom, sqlToday);
+
+        List<VisitStatisticsResponse.Page> contacts = db.query(
+                "SELECT path, COUNT(DISTINCT day, visitor_hash) v, COUNT(*) n FROM page_views"
+                        + " WHERE day>=? AND day<=? AND path LIKE '" + TAP_PATHS + "'"
+                        + " GROUP BY path ORDER BY n DESC, path LIMIT " + MAX_CONTACTS,
                 (rs, i) -> new VisitStatisticsResponse.Page(rs.getString(1), rs.getLong(2), rs.getLong(3)),
                 sqlFrom, sqlToday);
 
@@ -213,7 +228,8 @@ public class VisitService {
 
         List<VisitStatisticsResponse.Source> sources = db.query(
                 "SELECT source, COUNT(DISTINCT day, visitor_hash) v FROM page_views"
-                        + " WHERE day>=? AND day<=? AND source<>'INTERNAL' GROUP BY source ORDER BY v DESC, source",
+                        + " WHERE day>=? AND day<=? AND source<>'INTERNAL' AND path NOT LIKE '" + TAP_PATHS + "'"
+                        + " GROUP BY source ORDER BY v DESC, source",
                 (rs, i) -> new VisitStatisticsResponse.Source(rs.getString(1), rs.getLong(2)),
                 sqlFrom, sqlToday);
 
@@ -240,6 +256,6 @@ public class VisitService {
 
         return new VisitStatisticsResponse(
                 days, first == null ? null : first.atOffset(ZoneOffset.UTC).atZoneSameInstant(TIRANA).toLocalDate(),
-                now[0], now[1], visitors, views, orders[0], buyerDays.size(), daily, pages, products, sources);
+                now[0], now[1], visitors, views, orders[0], buyerDays.size(), daily, pages, products, sources, contacts);
     }
 }

@@ -515,6 +515,20 @@ public class ProductImageServiceImpl
     private void requireCanUseUploadedFile(
             UploadedFile uploadedFile
     ) {
+        if (org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication()
+                instanceof com.omnia.backend.security.integration.IntegrationAuthentication) {
+            // The integration API stores the picture and attaches it in one step and never takes
+            // a file id from its caller. Such a file has no uploader; a person's file is not
+            // attachable this way.
+            if (uploadedFile.getUploadedBy() != null) {
+                throw new AccessDeniedException(
+                        "You can only attach files "
+                                + "uploaded by your account"
+                );
+            }
+            return;
+        }
+
         User currentUser =
                 currentUserService
                         .findCurrentUser()

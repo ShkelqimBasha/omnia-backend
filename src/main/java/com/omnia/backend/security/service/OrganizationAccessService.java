@@ -7,7 +7,12 @@ import com.omnia.backend.enums.OrganizationMemberStatus;
 import com.omnia.backend.enums.OrganizationPermissionStatus;
 import com.omnia.backend.repository.OrganizationCategoryPermissionRepository;
 import com.omnia.backend.repository.OrganizationMemberRepository;
+import com.omnia.backend.security.integration.IntegrationAuthentication;
+import com.omnia.backend.security.integration.IntegrationPrincipal;
+import com.omnia.backend.security.integration.IntegrationScope;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -38,6 +43,20 @@ public class OrganizationAccessService {
             Long organizationId,
             Long categoryId
     ) {
+        IntegrationPrincipal integration = integrationPrincipal();
+        if (integration != null) {
+            // An integration token stands for its shop, not for a member: the shop's own
+            // category permissions still decide.
+            requireIntegrationShop(integration, organizationId);
+            if (!requireCategoryPermission(organizationId, categoryId).allowsCreate()) {
+                throw new AccessDeniedException(
+                        "The organization cannot create "
+                                + "products in this category"
+                );
+            }
+            return;
+        }
+
         User currentUser =
                 currentUserService.requireCurrentUser();
 
@@ -71,6 +90,20 @@ public class OrganizationAccessService {
             Long organizationId,
             Long categoryId
     ) {
+        IntegrationPrincipal integration = integrationPrincipal();
+        if (integration != null) {
+            // An integration token stands for its shop, not for a member: the shop's own
+            // category permissions still decide.
+            requireIntegrationShop(integration, organizationId);
+            if (!requireCategoryPermission(organizationId, categoryId).allowsUpdate()) {
+                throw new AccessDeniedException(
+                        "The organization cannot update "
+                                + "products in this category"
+                );
+            }
+            return;
+        }
+
         User currentUser =
                 currentUserService.requireCurrentUser();
 
@@ -335,6 +368,30 @@ public class OrganizationAccessService {
                                         + "of this organization"
                         )
                 );
+    }
+
+    private IntegrationPrincipal integrationPrincipal() {
+        Authentication authentication =
+                SecurityContextHolder.getContext().getAuthentication();
+        return authentication instanceof IntegrationAuthentication integration
+                ? integration.getPrincipal()
+                : null;
+    }
+
+    private void requireIntegrationShop(
+            IntegrationPrincipal principal,
+            Long organizationId
+    ) {
+        validatePositiveId(
+                organizationId,
+                "Organization id"
+        );
+        if (principal.organizationId() != organizationId) {
+            throw new AccessDeniedException(
+                    "This token belongs to another organization"
+            );
+        }
+        principal.require(IntegrationScope.PRODUCTS_WRITE);
     }
 
     private OrganizationCategoryPermission

@@ -253,8 +253,12 @@ public class FileStorageServiceImpl
         Authentication authentication =
                 getRequiredAuthentication();
 
+        // An integration token is not a user; verifyDeletePermission decides for it.
         User currentUser =
-                findAuthenticatedUser(
+                authentication instanceof
+                        com.omnia.backend.security.integration.IntegrationAuthentication
+                        ? null
+                        : findAuthenticatedUser(
                         authentication
                 );
 
@@ -620,6 +624,13 @@ public class FileStorageServiceImpl
         Authentication authentication =
                 getRequiredAuthentication();
 
+        // A file stored through the integration API belongs to no account: a token is
+        // never looked up as a user, whatever a username happens to be.
+        if (authentication instanceof
+                com.omnia.backend.security.integration.IntegrationAuthentication) {
+            return null;
+        }
+
         return findAuthenticatedUser(
                 authentication
         );
@@ -670,6 +681,19 @@ public class FileStorageServiceImpl
             User currentUser,
             Authentication authentication
     ) {
+        if (currentUser == null) {
+            // The integration API: only a picture it stored itself (no uploader), which its own
+            // service has already tied to a product of the token's shop.
+            if (!(authentication instanceof
+                    com.omnia.backend.security.integration.IntegrationAuthentication)
+                    || uploadedFile.getUploadedBy() != null) {
+                throw new AccessDeniedException(
+                        "You are not allowed to delete this file"
+                );
+            }
+            return;
+        }
+
         boolean owner =
                 uploadedFile.getUploadedBy() != null
                         && uploadedFile

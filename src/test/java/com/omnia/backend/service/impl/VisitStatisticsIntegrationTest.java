@@ -85,6 +85,29 @@ class VisitStatisticsIntegrationTest extends AbstractIntegrationTest {
         assertTrue(jdbc.queryForObject("SELECT COUNT(*) FROM visit_salts", Integer.class) <= 1);
     }
 
+    @Test void contactTapsAreListedApartAndAreNotPageViews() {
+        jdbc.update("DELETE FROM page_views");
+        assertTrue(visits.record(new PageViewRequest("/shitesi/7", "INSTAGRAM", A)));
+        assertTrue(visits.record(new PageViewRequest("/klikim/whatsapp/shitesi/7", "INTERNAL", A)));
+        assertTrue(visits.record(new PageViewRequest("/klikim/whatsapp/shitesi/7", "INTERNAL", B)));
+        assertTrue(visits.record(new PageViewRequest("/klikim/telefon/produkt/208", "INTERNAL", A)));
+
+        VisitStatisticsResponse s = visits.statistics(7);
+
+        assertEquals(1, s.views());
+        assertEquals(1, s.visitors());
+        assertEquals(1, s.topPages().size());
+        assertEquals("/shitesi/7", s.topPages().get(0).path());
+        assertTrue(s.topProducts().isEmpty());
+
+        assertEquals(2, s.contacts().size());
+        assertEquals("/klikim/whatsapp/shitesi/7", s.contacts().get(0).path());
+        assertEquals(2, s.contacts().get(0).views());
+        assertEquals(2, s.contacts().get(0).visitors());
+        assertEquals("/klikim/telefon/produkt/208", s.contacts().get(1).path());
+        assertEquals(1, s.contacts().get(1).views());
+    }
+
     @Test void conversionCountsBuyersSinceTheFirstVisitWithoutAdmins() {
         jdbc.update("DELETE FROM page_views");
         assertEquals(0, visits.statistics(30).orders());

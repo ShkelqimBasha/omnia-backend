@@ -21,7 +21,9 @@ public record VisitStatisticsResponse(
         /* Pages other than products, which have their own list. */
         List<Page> topPages,
         List<ProductViews> topProducts,
-        List<Source> sources
+        List<Source> sources,
+        /* Taps on "Telefono" / "WhatsApp" (paths under /klikim/), most tapped first; not part of views. */
+        List<Page> contacts
 ) {
     public record Day(LocalDate date, long visitors, long views) { }
 

@@ -3,6 +3,7 @@ package com.omnia.backend.dto.request;
 import com.omnia.backend.enums.DeliveryMethod;
 import com.omnia.backend.enums.DeliveryZone;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.Email;
@@ -31,6 +32,9 @@ public record GuestCheckoutRequest(
         /** The zone whose fee the buyer was shown. Optional; refused when it is not the zone of the city. */
         DeliveryZone deliveryZone,
         @DecimalMin("0") @Digits(integer = 5, fraction = 2) BigDecimal expectedExpressSurcharge,
+        /** Optional point on the map for the courier; both or neither (checked like an account's order). */
+        @DecimalMin("-90") @DecimalMax("90") BigDecimal shippingLatitude,
+        @DecimalMin("-180") @DecimalMax("180") BigDecimal shippingLongitude,
         @Valid @NotEmpty @Size(max = 100) List<@NotNull @Valid CreateOrderItemRequest> items
 ) {
 }

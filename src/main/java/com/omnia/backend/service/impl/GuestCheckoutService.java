@@ -89,6 +89,8 @@ public class GuestCheckoutService {
                 .orderNotes(request.orderNotes())
                 .deliveryMethod(request.deliveryMethod())
                 .expectedExpressSurcharge(request.expectedExpressSurcharge())
+                .shippingLatitude(request.shippingLatitude())
+                .shippingLongitude(request.shippingLongitude())
                 .items(request.items())
                 .build(), phone, request.requestKey());
         limiter.tryAcquire(ipKey, PER_IP_AN_HOUR, IP_WINDOW);
